@@ -186,6 +186,19 @@ const MATERIAL_LEVELS = Object.keys(MATERIAL_LEVEL_DATA)
 
 const MAX_PER_MATERIAL = 20;
 
+/**
+ * 单次「计算最少素材」的总时间预算（毫秒）。
+ * 求解是无界 DFS：某些数值组合（例如从分享链接收到的 limit/max 差值很大）
+ * 会让搜索空间爆炸，实测可让主线程卡住 30 秒以上，因此需要上限。
+ *
+ * 取值依据：真实高潜力 Wyvern 的配置在普通机器上约需 3-5 秒才能证明最优；
+ * 在约 1/3 性能的机器上实测需 9 秒以上，因此预算必须留足余量，否则会把正常
+ * 输入误判为超时。12 秒可覆盖慢机器上的真实用例，同时把病态输入的卡顿
+ * 从 30 秒以上压到这个上限。
+ * 超时时会返回已经找到的可行解（best-so-far），而不是什么都不给。
+ */
+const SOLVE_TIME_BUDGET_MS = 12000;
+
 function parseNonNegativeInt(value, fallback = 0) {
   const n = Number.parseInt(value, 10);
   if (!Number.isFinite(n) || n < 0) {
@@ -266,12 +279,24 @@ function estimateFeedingTime(limits, selectedLevel, bestChoice) {
   return simulate(pointAdds.slice().sort((a, b) => a - b));
 }
 
-function solveMinimumWithinBounds(minNeed, maxNeed, matrix) {
+/**
+ * @param {number[]} minNeed 每个属性至少需要的点数
+ * @param {number[]} maxNeed 每个属性允许的上限（通常为 Infinity）
+ * @param {number[][]} matrix 材料矩阵
+ * @param {number} [deadline] Date.now() 时间戳；超过后中止搜索
+ * @returns {{bestCount:number,bestChoice:number[],finalAdd:number[],timedOut?:true}|{timedOut:true}|null}
+ *   null              = 搜索完成但无解
+ *   {timedOut:true}   = 预算耗尽且连可行解都没找到
+ *   带 timedOut:true  的方案 = 预算耗尽但已有可行解（未必最优）
+ */
+function solveMinimumWithinBounds(minNeed, maxNeed, matrix, deadline) {
   const materialCount = matrix.length;
   const attrCount = minNeed.length;
   let bestCount = Number.POSITIVE_INFINITY;
   let bestChoice = Array(materialCount).fill(0);
   const curChoice = Array(materialCount).fill(0);
+  let timedOut = false;
+  let nodes = 0;
 
   function optimistic(idx, curAttr) {
     for (let j = 0; j < attrCount; j++) {
@@ -287,6 +312,18 @@ function solveMinimumWithinBounds(minNeed, maxNeed, matrix) {
   }
 
   function dfs(idx, curCount, curAttr) {
+    // 已超时：立刻返回。否则父层的 for 循环会继续调用 dfs，
+    // 每次都要再跑满 4096 个节点才会重新检查预算，级联后总耗时会远超预算。
+    if (timedOut) {
+      return;
+    }
+
+    // 每 4096 个节点检查一次时间预算，开销可忽略
+    if ((nodes++ & 0xfff) === 0 && deadline !== undefined && Date.now() > deadline) {
+      timedOut = true;
+      return;
+    }
+
     if (curCount >= bestCount) {
       return;
     }
@@ -326,7 +363,8 @@ function solveMinimumWithinBounds(minNeed, maxNeed, matrix) {
   dfs(0, 0, Array(attrCount).fill(0));
 
   if (!Number.isFinite(bestCount)) {
-    return null;
+    // 超时且一个可行解都没找到
+    return timedOut ? { timedOut: true } : null;
   }
 
   const finalAdd = Array(attrCount).fill(0);
@@ -336,7 +374,12 @@ function solveMinimumWithinBounds(minNeed, maxNeed, matrix) {
     }
   }
 
-  return { bestCount, bestChoice, finalAdd };
+  const solution = { bestCount, bestChoice, finalAdd };
+  if (timedOut) {
+    // 预算耗尽，但这个解可行（未必最优）：交给调用方展示并标注
+    solution.timedOut = true;
+  }
+  return solution;
 }
 
 function getUsableLevels(levelArray) {
@@ -403,11 +446,27 @@ function initNeedPage() {
     });
   });
 
+  /**
+   * 按「输入框原始文本」解析整数，语义与分享链接一致：
+   * `<input type="number">` 允许 "1e4"（= 10000），而 parseInt("1e4") 是 1。
+   * 用同一套解析可避免「同一表单，计算按 1、复制链接按 10000」的分裂。
+   * 空值或非法值回退到默认值。
+   */
+  function parseFormInt(value, fallback) {
+    const text = String(value == null ? "" : value).trim();
+    if (text === "") return fallback;
+    const n = Number(text);
+    if (!Number.isFinite(n) || n < 0) return fallback;
+    // 小数截断，与旧实现 parseInt 的行为保持一致（避免 40.5 静默变成默认值 1）
+    const int = Math.trunc(n);
+    return Number.isFinite(int) ? int : fallback;
+  }
+
   function collectRows() {
     return rowInputs.map((item) => ({
-      level: parseNonNegativeInt(item.level.value, 1),
-      limit: parseNonNegativeInt(item.limit.value, 10),
-      max: parseNonNegativeInt(item.max.value, 30)
+      level: parseFormInt(item.level.value, 1),
+      limit: parseFormInt(item.limit.value, 10),
+      max: parseFormInt(item.max.value, 30)
     }));
   }
 
@@ -797,20 +856,46 @@ function initNeedPage() {
 
   // ===== 复制链接按钮 =====
   copyLinkBtn.addEventListener("click", () => {
-    const data = compressFormData();
+    let data;
+    try {
+      data = compressFormData();
+    } catch (err) {
+      // 数值超出可编码范围：明确提示，不生成残缺链接
+      showToast(err && err.message ? err.message : "无法生成分享链接");
+      return;
+    }
+
     const url = `${location.protocol}//${location.host}${location.pathname}#${data}`;
-    navigator.clipboard.writeText(url).then(() => {
-      showToast("链接已复制到剪贴板");
-    }).catch(() => {
-      // fallback
+
+    // 非安全上下文（如部分浏览器的 file://）下 navigator.clipboard 可能不存在
+    function fallbackCopy() {
       const inp = document.createElement("input");
       inp.value = url;
       document.body.appendChild(inp);
       inp.select();
-      document.execCommand("copy");
+      let ok = false;
+      try {
+        // execCommand 返回布尔值：false 表示浏览器拒绝复制，不能谎报成功
+        ok = document.execCommand("copy");
+      } catch (_) {
+        ok = false;
+      }
       document.body.removeChild(inp);
-      showToast("链接已复制到剪贴板");
-    });
+      showToast(ok ? "链接已复制到剪贴板" : "复制失败，请手动复制地址栏链接");
+    }
+
+    const canUseClipboard =
+      navigator.clipboard && typeof navigator.clipboard.writeText === "function";
+    if (!canUseClipboard) {
+      fallbackCopy();
+      return;
+    }
+
+    // 用 Promise 包裹：writeText 若同步抛错，也能走到 fallback
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(url))
+      .then(() => showToast("链接已复制到剪贴板"))
+      .catch(fallbackCopy);
   });
 
   // ===== 表单数据存储 =====
@@ -878,58 +963,87 @@ function initNeedPage() {
 
   // ===== URL hash 压缩 / 解压 =====
   /**
-   * 使用纯 hex 编码（0-9a-f），完全避免字符编码问题。
-   * 每个值 2 位 hex:
-   *   Level: 1-115  → 01-73
-   *   Limit: 0-99   → 00-63
-   *   Max:   0-99   → 00-63
-   * 8 × 3 × 2 = 48 hex 字符
+   * 分享链接的编解码实现在 share-link.js（ShareLink），这里只负责
+   * 把表格 DOM 与纯数据之间做转换，便于单独测试编解码逻辑。
+   *
+   * 使用输入框的原始文本（而不是 collectRows 的 parseInt 结果）来生成链接：
+   * <input type="number"> 合法接受 "1e5"（= 100000），而 parseInt("1e5") 是 1，
+   * 用 parseInt 的结果会把 100000 静默编码成 1 且仍提示"复制成功"。
    */
   function compressFormData() {
-    const rows = collectRows();
-    const parts = [];
-    for (const r of rows) {
-      parts.push(
-        (r.level || 1).toString(16).padStart(2, "0"),
-        (r.limit || 10).toString(16).padStart(2, "0"),
-        (r.max || 30).toString(16).padStart(2, "0"),
-      );
-    }
-    return parts.join("");
+    const rows = rowInputs.map((item, idx) => {
+      const attr = ATTR_NAMES[idx];
+      return {
+        level: ShareLink.parseCellValue(item.level.value, `${attr} 的 Level`),
+        limit: ShareLink.parseCellValue(item.limit.value, `${attr} 的 Limit`),
+        max: ShareLink.parseCellValue(item.max.value, `${attr} 的 Max`)
+      };
+    });
+    return ShareLink.encode(rows);
   }
 
   function decompressFormData(encoded) {
+    return ShareLink.decode(encoded);
+  }
+
+  /**
+   * 清除地址栏 hash。
+   * 在 data:/blob:/沙箱 iframe 等受限上下文里 replaceState 会抛 SecurityError，
+   * 而本函数在事件绑定之前调用，一旦抛出会让整页失效，因此必须吞掉异常。
+   */
+  function clearHashSafely() {
     try {
-      // 需要至少 48 hex 字符（24 个字节）
-      if (encoded.length < 48) return null;
-      const rows = [];
-      for (let i = 0; i < 48; i += 6) {
-        rows.push({
-          level: Math.max(1, Math.min(255, Number.parseInt(encoded.slice(i, i + 2), 16))),
-          limit: Math.max(0, Math.min(255, Number.parseInt(encoded.slice(i + 2, i + 4), 16))),
-          max:   Math.max(0, Math.min(255, Number.parseInt(encoded.slice(i + 4, i + 6), 16))),
-        });
-      }
-      return rows;
+      history.replaceState(null, "", location.pathname + location.search);
     } catch (_) {
-      return null;
+      /* 受限环境下忽略：hash 残留只是下次打开会重复载入，不应中断页面初始化 */
     }
   }
 
   // ===== 从 URL hash 恢复数据 =====
+  /**
+   * 读取地址栏 hash 的明文载荷。
+   * location.hash 返回的是百分号编码形式（中文标点会变成 %E3%80%82 这类），
+   * 其中尾部片段看起来像是合法的 hex 数字，会干扰"剥离尾部杂物"的容错逻辑，
+   * 因此必须先解码。
+   */
+  function readHashPayload() {
+    const raw = location.hash.replace(/^#/, "");
+    if (!raw) return "";
+    try {
+      return decodeURIComponent(raw);
+    } catch (_) {
+      // 含非法百分号序列时按原样处理，交给解码器判定
+      return raw;
+    }
+  }
+
+  /**
+   * @returns {"loaded"|"invalid"|"none"}
+   *   loaded  = 成功载入分享数据
+   *   invalid = 地址栏有 hash 但无法解析
+   *   none    = 地址栏没有 hash
+   */
   function restoreFromHashIfPresent() {
-    const hash = location.hash.replace(/^#/, "");
-    if (!hash) return false;
+    const hash = readHashPayload();
+    if (!hash) return "none";
+
     const rows = decompressFormData(hash);
-    if (!rows || rows.length !== 8) return false;
+    if (!rows) {
+      // 链接损坏或格式不认识：清掉 hash，由调用方决定提示文案
+      clearHashSafely();
+      return "invalid";
+    }
+
     rows.forEach((r, i) => {
       rowInputs[i].level.value = String(r.level);
       rowInputs[i].limit.value = String(r.limit);
       rowInputs[i].max.value = String(r.max);
     });
+    // 写入缓存：hash 会被清除，若不落盘则刷新后链接数据就丢了
+    saveFormToStorage();
     // 清除 hash 避免刷新时重复加载
-    history.replaceState(null, "", location.pathname + location.search);
-    return true;
+    clearHashSafely();
+    return "loaded";
   }
 
   // ===== 自动保存表单改动到 storage =====
@@ -940,8 +1054,17 @@ function initNeedPage() {
   });
 
   // ===== 加载数据 =====
-  if (!restoreFromHashIfPresent()) {
-    loadFormFromStorage();
+  const hashState = restoreFromHashIfPresent();
+  if (hashState !== "loaded") {
+    const loadedFromCache = loadFormFromStorage();
+    if (hashState === "invalid") {
+      // 明确区分「链接没载入」和「表单当前数据来自哪里」，避免误解
+      showToast(
+        loadedFromCache
+          ? "分享链接无效或已损坏，已载入本地缓存"
+          : "分享链接无效或已损坏，已使用默认值"
+      );
+    }
   }
   loadPickedMaterialsFromStorage();
 
@@ -966,6 +1089,8 @@ function initNeedPage() {
 
     let selectedLevel = null;
     let result = null;
+    // 单次点击的所有求解共享同一预算，避免逐级重试把总时长放大
+    const deadline = Date.now() + SOLVE_TIME_BUDGET_MS;
 
     if (modeSelect.value === "manual") {
       const manualLevel = parseNonNegativeInt(manualLevelSelect.value, 10);
@@ -974,7 +1099,7 @@ function initNeedPage() {
         return;
       }
       selectedLevel = manualLevel;
-      result = solveMinimumWithinBounds(minNeed, maxNeed, MATERIAL_LEVEL_DATA[selectedLevel]);
+      result = solveMinimumWithinBounds(minNeed, maxNeed, MATERIAL_LEVEL_DATA[selectedLevel], deadline);
     } else if (modeSelect.value === "pick") {
       if (pickedMaterials.size === 0) {
         alert("请先点击「选择材料」勾选可获取的材料。");
@@ -1039,7 +1164,7 @@ function initNeedPage() {
         }
       }
 
-      result = solveMinimumWithinBounds(minNeed, maxNeed, customMatrix);
+      result = solveMinimumWithinBounds(minNeed, maxNeed, customMatrix, deadline);
       if (result) {
         selectedLevel = null; // 混合等级，不显示单一等级
       }
@@ -1047,7 +1172,7 @@ function initNeedPage() {
       const candidates = usableLevels.slice().sort((a, b) => b - a);
       for (let i = 0; i < candidates.length; i++) {
         const lv = candidates[i];
-        const candidateResult = solveMinimumWithinBounds(minNeed, maxNeed, MATERIAL_LEVEL_DATA[lv]);
+        const candidateResult = solveMinimumWithinBounds(minNeed, maxNeed, MATERIAL_LEVEL_DATA[lv], deadline);
         if (candidateResult) {
           selectedLevel = lv;
           result = candidateResult;
@@ -1056,12 +1181,37 @@ function initNeedPage() {
       }
     }
 
+    // 超时结果归一化：带可行解的保留并标注，连可行解都没有的才整体放弃
+    const budgetSeconds = Math.round(SOLVE_TIME_BUDGET_MS / 1000);
+    let partialSolution = false;
+    let timedOutNoSolution = false;
+    if (result && result.timedOut) {
+      if (Number.isFinite(result.bestCount)) {
+        partialSolution = true;
+      } else {
+        timedOutNoSolution = true;
+        result = null;
+      }
+    }
+
+    if (timedOutNoSolution) {
+      resultCard.hidden = true;
+      alert(
+        `计算超时：未能在 ${budgetSeconds} 秒内找到可行解。\n\n` +
+          "请检查各属性的 Max 与 Limit 差值是否过大。"
+      );
+      return;
+    }
+
     resultCard.hidden = false;
 
     if (!result) {
       bestCountEl.textContent = "无可行解";
       selectedLevelEl.textContent = "无";
       timeEstimateEl.textContent = "无";
+      // 清空上一次的残留结果
+      usageBody.innerHTML = "";
+      overflowGrid.innerHTML = "";
       return;
     }
 
@@ -1093,7 +1243,9 @@ function initNeedPage() {
       selectedLevelEl.textContent = `Level ${selectedLevel}`;
     }
 
-    bestCountEl.textContent = `${result.bestCount}`;
+    bestCountEl.textContent = partialSolution
+      ? `${result.bestCount}（未证明最优）`
+      : `${result.bestCount}`;
 
     const timeEstimate = modeSelect.value === "pick" ? null : estimateFeedingTime(limits, selectedLevel, result.bestChoice);
     if (timeEstimate !== null) {
@@ -1125,6 +1277,13 @@ function initNeedPage() {
       else if (v > 5) cls = "color-danger";
       return `<div class="overflow-badge ${cls}"><span class="badge-attr">${ATTR_NAMES[idx]}</span><span class="badge-val">${v > 0 ? "+" : ""}${v}</span></div>`;
     }).join("");
+
+    if (partialSolution) {
+      alert(
+        `计算超时：未能在 ${budgetSeconds} 秒内证明这是最少素材。\n\n` +
+          `已展示当前找到的最优解：${result.bestCount} 个素材（实际最少可能更少）。`
+      );
+    }
   });
 
   // 初始化材料等级下拉与模式可见性
