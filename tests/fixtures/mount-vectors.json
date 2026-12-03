@@ -1,0 +1,1169 @@
+{
+ "generatedBy": "independent Python encoder (Wynntils ENCODING_STANDARD v4)",
+ "vectors": [
+  {
+   "id": "horse-basic",
+   "note": "Horse, potential<1000, Jump Height present, estimated=false",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\udde8\udb81\udf12\udb80\udd0c\udb84\udf3c\udb99\udc14\udb82\udc00\udb86\udc28\udb80\udd10\udb87\udc02\udb81\ude0c\udb81\udc3c\udb96\ude05\udb85\udc24\udb81\ude32\udb94\udc07\udb82\ude12\udb82\udc1e\udb8b\udc15\udb80\udc08\udb80\udc44\udb80\udd38\udb80\ude20\udb81\udc9c\udb80\udd05\udb8f\udc06\udba1\udc01\udb81\udf24\udb82\udc50\udbff\udfee",
+   "base64": "AAMBBRAAEegHEgEMEzxkFAgAGCgBEBwCBgwEPFoFFCQGMlAHChIIHiwVAAgARAE4AiAEnAEFPAaEAQckCFD/",
+   "rawBytes": [
+    0,
+    3,
+    1,
+    5,
+    16,
+    0,
+    17,
+    232,
+    7,
+    18,
+    1,
+    12,
+    19,
+    60,
+    100,
+    20,
+    8,
+    0,
+    24,
+    40,
+    1,
+    16,
+    28,
+    2,
+    6,
+    12,
+    4,
+    60,
+    90,
+    5,
+    20,
+    36,
+    6,
+    50,
+    80,
+    7,
+    10,
+    18,
+    8,
+    30,
+    44,
+    21,
+    0,
+    8,
+    0,
+    68,
+    1,
+    56,
+    2,
+    32,
+    4,
+    156,
+    1,
+    5,
+    60,
+    6,
+    132,
+    1,
+    7,
+    36,
+    8,
+    80,
+    255
+   ],
+   "expected": {
+    "mountType": "HORSE",
+    "potential": 500,
+    "primaryColor": {
+     "id": 1
+    },
+    "secondaryColor": {
+     "id": 12
+    },
+    "energy": {
+     "current": 30,
+     "max": 50
+    },
+    "estimatedMaxStats": false,
+    "stats": {
+     "SPEED": {
+      "current": 12,
+      "cap": 20
+     },
+     "ACCELERATION": {
+      "current": 8,
+      "cap": 14
+     },
+     "JUMP_HEIGHT": {
+      "current": 3,
+      "cap": 6
+     },
+     "ENERGY": {
+      "current": 30,
+      "cap": 45
+     },
+     "HANDLING": {
+      "current": 10,
+      "cap": 18
+     },
+     "TOUGHNESS": {
+      "current": 25,
+      "cap": 40
+     },
+     "BOOST": {
+      "current": 5,
+      "cap": 9
+     },
+     "TRAINING": {
+      "current": 15,
+      "cap": 22
+     }
+    },
+    "maxStats": {
+     "SPEED": 34,
+     "ACCELERATION": 28,
+     "JUMP_HEIGHT": 16,
+     "ENERGY": 78,
+     "HANDLING": 30,
+     "TOUGHNESS": 66,
+     "BOOST": 18,
+     "TRAINING": 40
+    },
+    "name": null
+   }
+  },
+  {
+   "id": "horse-named",
+   "note": "Horse with chat name suffix",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\uddb8\udb83\udd12\udb82\ude11\udb84\udf18\udb94\udc14\udb82\udc00\udb86\udc28\udb80\udd10\udb87\udc02\udb81\ude0c\udb81\udc3c\udb96\ude05\udb85\udc24\udb81\ude32\udb94\udc07\udb82\ude12\udb82\udc1e\udb8b\udc15\udb80\udc08\udb80\udc3c\udb80\udd32\udb80\ude1c\udb81\udc8c\udb80\udd05\udb8e\udc06\udb9e\udc07\udb88\udc08\udb92\udcff \"Shadow\"",
+   "base64": "AAMBBRAAEbgNEgoRExhQFAgAGCgBEBwCBgwEPFoFFCQGMlAHChIIHiwVAAgAPAEyAhwEjAEFOAZ4ByAISP8=",
+   "rawBytes": [
+    0,
+    3,
+    1,
+    5,
+    16,
+    0,
+    17,
+    184,
+    13,
+    18,
+    10,
+    17,
+    19,
+    24,
+    80,
+    20,
+    8,
+    0,
+    24,
+    40,
+    1,
+    16,
+    28,
+    2,
+    6,
+    12,
+    4,
+    60,
+    90,
+    5,
+    20,
+    36,
+    6,
+    50,
+    80,
+    7,
+    10,
+    18,
+    8,
+    30,
+    44,
+    21,
+    0,
+    8,
+    0,
+    60,
+    1,
+    50,
+    2,
+    28,
+    4,
+    140,
+    1,
+    5,
+    56,
+    6,
+    120,
+    7,
+    32,
+    8,
+    72,
+    255
+   ],
+   "expected": {
+    "mountType": "HORSE",
+    "potential": 860,
+    "primaryColor": {
+     "id": 10
+    },
+    "secondaryColor": {
+     "id": 17
+    },
+    "energy": {
+     "current": 12,
+     "max": 40
+    },
+    "estimatedMaxStats": false,
+    "stats": {
+     "SPEED": {
+      "current": 12,
+      "cap": 20
+     },
+     "ACCELERATION": {
+      "current": 8,
+      "cap": 14
+     },
+     "JUMP_HEIGHT": {
+      "current": 3,
+      "cap": 6
+     },
+     "ENERGY": {
+      "current": 30,
+      "cap": 45
+     },
+     "HANDLING": {
+      "current": 10,
+      "cap": 18
+     },
+     "TOUGHNESS": {
+      "current": 25,
+      "cap": 40
+     },
+     "BOOST": {
+      "current": 5,
+      "cap": 9
+     },
+     "TRAINING": {
+      "current": 15,
+      "cap": 22
+     }
+    },
+    "maxStats": {
+     "SPEED": 30,
+     "ACCELERATION": 25,
+     "JUMP_HEIGHT": 14,
+     "ENERGY": 70,
+     "HANDLING": 28,
+     "TOUGHNESS": 60,
+     "BOOST": 16,
+     "TRAINING": 36
+    },
+    "name": "Shadow"
+   }
+  },
+  {
+   "id": "wyvern-estimated",
+   "note": "Wyvern, potential>=1000, Altitude present, estimated=true",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc01\udb84\udde0\udb84\ude12\udb85\udd25\udb84\udf98\udb80\udee8\udb80\ude14\udb82\udc00\udb8a\udc46\udb80\udd1c\udb8c\ude03\udb94\udc8c\udb80\udd04\udb9b\udeb4\udb80\udd05\udb89\udc3c\udb81\ude42\udb9b\ude07\udb84\ude20\udb82\udc34\udb96\udc15\udb80\udd08\udb80\udcac\udb80\ude01\udbbc\udc01\udb80\udf90\udb80\udf04\udbb6\udc04\udb81\udddc\udb80\udd06\udbba\udc02\udb81\udf8c\udb80\udd08\udbb4\ude02\udbff\udfee",
+   "base64": "AAMBBRABEeASEhUlE5gC6AIUCAAoRgEcMgNQjAEEbrQBBSQ8BkJuBxIgCDRYFQEIAKwCAfABA5ADBNgEBdwBBugCB4wBCNIC/w==",
+   "rawBytes": [
+    0,
+    3,
+    1,
+    5,
+    16,
+    1,
+    17,
+    224,
+    18,
+    18,
+    21,
+    37,
+    19,
+    152,
+    2,
+    232,
+    2,
+    20,
+    8,
+    0,
+    40,
+    70,
+    1,
+    28,
+    50,
+    3,
+    80,
+    140,
+    1,
+    4,
+    110,
+    180,
+    1,
+    5,
+    36,
+    60,
+    6,
+    66,
+    110,
+    7,
+    18,
+    32,
+    8,
+    52,
+    88,
+    21,
+    1,
+    8,
+    0,
+    172,
+    2,
+    1,
+    240,
+    1,
+    3,
+    144,
+    3,
+    4,
+    216,
+    4,
+    5,
+    220,
+    1,
+    6,
+    232,
+    2,
+    7,
+    140,
+    1,
+    8,
+    210,
+    2,
+    255
+   ],
+   "expected": {
+    "mountType": "WYVERN",
+    "potential": 1200,
+    "primaryColor": {
+     "id": 21
+    },
+    "secondaryColor": {
+     "id": 37
+    },
+    "energy": {
+     "current": 140,
+     "max": 180
+    },
+    "estimatedMaxStats": true,
+    "stats": {
+     "SPEED": {
+      "current": 20,
+      "cap": 35
+     },
+     "ACCELERATION": {
+      "current": 14,
+      "cap": 25
+     },
+     "ALTITUDE": {
+      "current": 40,
+      "cap": 70
+     },
+     "ENERGY": {
+      "current": 55,
+      "cap": 90
+     },
+     "HANDLING": {
+      "current": 18,
+      "cap": 30
+     },
+     "TOUGHNESS": {
+      "current": 33,
+      "cap": 55
+     },
+     "BOOST": {
+      "current": 9,
+      "cap": 16
+     },
+     "TRAINING": {
+      "current": 26,
+      "cap": 44
+     }
+    },
+    "maxStats": {
+     "SPEED": 150,
+     "ACCELERATION": 120,
+     "ALTITUDE": 200,
+     "ENERGY": 300,
+     "HANDLING": 110,
+     "TOUGHNESS": 180,
+     "BOOST": 70,
+     "TRAINING": 169
+    },
+    "name": null
+   }
+  },
+  {
+   "id": "adasaur-shared-colors",
+   "note": "Adasaur, colors valid in both slots (sable/ash), potential=1500",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc02\udb84\uddb8\udb85\udf12\udb82\udf25\udb84\udf90\udb80\udf88\udb81\udc14\udb82\udc00\udb8f\udc64\udb80\udd2c\udb93\udc02\udb83\ude18\udb81\udca0\udb80\udd84\udb80\ude05\udb8d\ude5c\udb81\ude60\udba8\udc01\udb81\udf1a\udb8b\udc08\udb93\udc7c\udb85\udd00\udb82\udc00\udba4\udc03\udb80\uddc0\udb80\ude02\udbad\udc01\udb81\udca8\udb81\udd05\udbb5\udc02\udb81\ude88\udb81\udc07\udbb2\udc01\udb82\udce8\udb80\udeff",
+   "base64": "AAMBBRACEbgXEgslE5ADiAQUCAA8ZAEsTAIOGASgAYQCBTZcBmCgAQcaLAhMfBUACACQAwHAAgK0AQSoBQXUAgaIBAfIAQjoAv8=",
+   "rawBytes": [
+    0,
+    3,
+    1,
+    5,
+    16,
+    2,
+    17,
+    184,
+    23,
+    18,
+    11,
+    37,
+    19,
+    144,
+    3,
+    136,
+    4,
+    20,
+    8,
+    0,
+    60,
+    100,
+    1,
+    44,
+    76,
+    2,
+    14,
+    24,
+    4,
+    160,
+    1,
+    132,
+    2,
+    5,
+    54,
+    92,
+    6,
+    96,
+    160,
+    1,
+    7,
+    26,
+    44,
+    8,
+    76,
+    124,
+    21,
+    0,
+    8,
+    0,
+    144,
+    3,
+    1,
+    192,
+    2,
+    2,
+    180,
+    1,
+    4,
+    168,
+    5,
+    5,
+    212,
+    2,
+    6,
+    136,
+    4,
+    7,
+    200,
+    1,
+    8,
+    232,
+    2,
+    255
+   ],
+   "expected": {
+    "mountType": "ADASAUR",
+    "potential": 1500,
+    "primaryColor": {
+     "id": 11
+    },
+    "secondaryColor": {
+     "id": 37
+    },
+    "energy": {
+     "current": 200,
+     "max": 260
+    },
+    "estimatedMaxStats": false,
+    "stats": {
+     "SPEED": {
+      "current": 30,
+      "cap": 50
+     },
+     "ACCELERATION": {
+      "current": 22,
+      "cap": 38
+     },
+     "JUMP_HEIGHT": {
+      "current": 7,
+      "cap": 12
+     },
+     "ENERGY": {
+      "current": 80,
+      "cap": 130
+     },
+     "HANDLING": {
+      "current": 27,
+      "cap": 46
+     },
+     "TOUGHNESS": {
+      "current": 48,
+      "cap": 80
+     },
+     "BOOST": {
+      "current": 13,
+      "cap": 22
+     },
+     "TRAINING": {
+      "current": 38,
+      "cap": 62
+     }
+    },
+    "maxStats": {
+     "SPEED": 200,
+     "ACCELERATION": 160,
+     "JUMP_HEIGHT": 90,
+     "ENERGY": 340,
+     "HANDLING": 170,
+     "TOUGHNESS": 260,
+     "BOOST": 100,
+     "TRAINING": 180
+    },
+    "name": null
+   }
+  },
+  {
+   "id": "horse-odd-bytes",
+   "note": "Odd byte count -> single-byte padding character",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\uddd8\udb81\udc12\udb80\udf0c\udb84\udf0a\udb8a\udc14\udb82\udc00\udb86\udc28\udb80\udd10\udb87\udc02\udb81\ude0c\udb81\udc3c\udb96\ude05\udb85\udc24\udb81\ude32\udb94\udc07\udb82\ude12\udb82\udc1e\udb8b\udc15\udb80\udc08\udb80\udc38\udb80\udd2c\udb80\ude18\udb81\udc78\udb81\udd30\udb81\ude68\udb81\udf1c\udb82\udc3c\udb80\ude00\udbff\udfee",
+   "base64": "AAMBBRAAEdgEEgMMEwooFAgAGCgBEBwCBgwEPFoFFCQGMlAHChIIHiwVAAgAOAEsAhgEeAUwBmgHHAg8AgD/",
+   "rawBytes": [
+    0,
+    3,
+    1,
+    5,
+    16,
+    0,
+    17,
+    216,
+    4,
+    18,
+    3,
+    12,
+    19,
+    10,
+    40,
+    20,
+    8,
+    0,
+    24,
+    40,
+    1,
+    16,
+    28,
+    2,
+    6,
+    12,
+    4,
+    60,
+    90,
+    5,
+    20,
+    36,
+    6,
+    50,
+    80,
+    7,
+    10,
+    18,
+    8,
+    30,
+    44,
+    21,
+    0,
+    8,
+    0,
+    56,
+    1,
+    44,
+    2,
+    24,
+    4,
+    120,
+    5,
+    48,
+    6,
+    104,
+    7,
+    28,
+    8,
+    60,
+    2,
+    0,
+    255
+   ],
+   "expected": {
+    "mountType": "HORSE",
+    "potential": 300,
+    "primaryColor": {
+     "id": 3
+    },
+    "secondaryColor": {
+     "id": 12
+    },
+    "energy": {
+     "current": 5,
+     "max": 20
+    },
+    "estimatedMaxStats": false,
+    "stats": {
+     "SPEED": {
+      "current": 12,
+      "cap": 20
+     },
+     "ACCELERATION": {
+      "current": 8,
+      "cap": 14
+     },
+     "JUMP_HEIGHT": {
+      "current": 3,
+      "cap": 6
+     },
+     "ENERGY": {
+      "current": 30,
+      "cap": 45
+     },
+     "HANDLING": {
+      "current": 10,
+      "cap": 18
+     },
+     "TOUGHNESS": {
+      "current": 25,
+      "cap": 40
+     },
+     "BOOST": {
+      "current": 5,
+      "cap": 9
+     },
+     "TRAINING": {
+      "current": 15,
+      "cap": 22
+     }
+    },
+    "maxStats": {
+     "SPEED": 28,
+     "ACCELERATION": 22,
+     "JUMP_HEIGHT": 12,
+     "ENERGY": 60,
+     "HANDLING": 24,
+     "TOUGHNESS": 52,
+     "BOOST": 14,
+     "TRAINING": 30
+    },
+    "name": null
+   }
+  },
+  {
+   "id": "horse-max-potential",
+   "note": "potential=80000 (max) and large varint stat values",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\udd80\udbb8\ude09\udb84\ude00\udb80\udc13\udba7\ude9c\udb80\udda0\udba7\udc01\udb85\udc08\udb80\udca0\udba7\udc01\udba8\udc9c\udb80\udd01\udba8\udc9c\udb80\udda0\udba7\udc01\udb80\udea0\udba7\udc01\udba8\udc9c\udb80\udd04\udba8\udc9c\udb80\udda0\udba7\udc01\udb81\udda0\udba7\udc01\udba8\udc9c\udb80\udd06\udba8\udc9c\udb80\udda0\udba7\udc01\udb81\udfa0\udba7\udc01\udba8\udc9c\udb80\udd08\udba8\udc9c\udb80\udda0\udba7\udc01\udb85\udd00\udb82\udc00\udba8\udc9c\udb80\udd01\udba8\udc9c\udb80\udd02\udba8\udc9c\udb80\udd04\udba8\udc9c\udb80\udd05\udba8\udc9c\udb80\udd06\udba8\udc9c\udb80\udd07\udba8\udc9c\udb80\udd08\udba8\udc9c\udb80\uddff",
+   "base64": "AAMBBRAAEYDiCRIAABOenAGgnAEUCACgnAGgnAEBoJwBoJwBAqCcAaCcAQSgnAGgnAEFoJwBoJwBBqCcAaCcAQegnAGgnAEIoJwBoJwBFQAIAKCcAQGgnAECoJwBBKCcAQWgnAEGoJwBB6CcAQignAH/",
+   "rawBytes": [
+    0,
+    3,
+    1,
+    5,
+    16,
+    0,
+    17,
+    128,
+    226,
+    9,
+    18,
+    0,
+    0,
+    19,
+    158,
+    156,
+    1,
+    160,
+    156,
+    1,
+    20,
+    8,
+    0,
+    160,
+    156,
+    1,
+    160,
+    156,
+    1,
+    1,
+    160,
+    156,
+    1,
+    160,
+    156,
+    1,
+    2,
+    160,
+    156,
+    1,
+    160,
+    156,
+    1,
+    4,
+    160,
+    156,
+    1,
+    160,
+    156,
+    1,
+    5,
+    160,
+    156,
+    1,
+    160,
+    156,
+    1,
+    6,
+    160,
+    156,
+    1,
+    160,
+    156,
+    1,
+    7,
+    160,
+    156,
+    1,
+    160,
+    156,
+    1,
+    8,
+    160,
+    156,
+    1,
+    160,
+    156,
+    1,
+    21,
+    0,
+    8,
+    0,
+    160,
+    156,
+    1,
+    1,
+    160,
+    156,
+    1,
+    2,
+    160,
+    156,
+    1,
+    4,
+    160,
+    156,
+    1,
+    5,
+    160,
+    156,
+    1,
+    6,
+    160,
+    156,
+    1,
+    7,
+    160,
+    156,
+    1,
+    8,
+    160,
+    156,
+    1,
+    255
+   ],
+   "expected": {
+    "mountType": "HORSE",
+    "potential": 80000,
+    "primaryColor": {
+     "id": 0
+    },
+    "secondaryColor": {
+     "id": 0
+    },
+    "energy": {
+     "current": 9999,
+     "max": 10000
+    },
+    "estimatedMaxStats": false,
+    "stats": {
+     "SPEED": {
+      "current": 10000,
+      "cap": 10000
+     },
+     "ACCELERATION": {
+      "current": 10000,
+      "cap": 10000
+     },
+     "JUMP_HEIGHT": {
+      "current": 10000,
+      "cap": 10000
+     },
+     "ENERGY": {
+      "current": 10000,
+      "cap": 10000
+     },
+     "HANDLING": {
+      "current": 10000,
+      "cap": 10000
+     },
+     "TOUGHNESS": {
+      "current": 10000,
+      "cap": 10000
+     },
+     "BOOST": {
+      "current": 10000,
+      "cap": 10000
+     },
+     "TRAINING": {
+      "current": 10000,
+      "cap": 10000
+     }
+    },
+    "maxStats": {
+     "SPEED": 10000,
+     "ACCELERATION": 10000,
+     "JUMP_HEIGHT": 10000,
+     "ENERGY": 10000,
+     "HANDLING": 10000,
+     "TOUGHNESS": 10000,
+     "BOOST": 10000,
+     "TRAINING": 10000
+    },
+    "name": null
+   }
+  },
+  {
+   "id": "horse-zero-current",
+   "note": "All current values zero (fresh mount)",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\uddf0\udb80\udd12\udb81\udf13\udb84\udf00\udb99\udc14\udb82\udc00\udb80\udc0a\udb80\udd00\udb82\udc02\udb80\udc04\udb81\udc00\udb86\udc05\udb80\udc0a\udb81\ude00\udb85\udc07\udb80\udc06\udb82\udc00\udb83\udc15\udb80\udc08\udb80\udc0a\udb80\udd08\udb80\ude04\udb81\udc18\udb81\udd0a\udb81\ude14\udb81\udf06\udb82\udc0c\udbff\udfee",
+   "base64": "AAMBBRAAEfABEgcTEwBkFAgAAAoBAAgCAAQEABgFAAoGABQHAAYIAAwVAAgACgEIAgQEGAUKBhQHBggM/w==",
+   "rawBytes": [
+    0,
+    3,
+    1,
+    5,
+    16,
+    0,
+    17,
+    240,
+    1,
+    18,
+    7,
+    19,
+    19,
+    0,
+    100,
+    20,
+    8,
+    0,
+    0,
+    10,
+    1,
+    0,
+    8,
+    2,
+    0,
+    4,
+    4,
+    0,
+    24,
+    5,
+    0,
+    10,
+    6,
+    0,
+    20,
+    7,
+    0,
+    6,
+    8,
+    0,
+    12,
+    21,
+    0,
+    8,
+    0,
+    10,
+    1,
+    8,
+    2,
+    4,
+    4,
+    24,
+    5,
+    10,
+    6,
+    20,
+    7,
+    6,
+    8,
+    12,
+    255
+   ],
+   "expected": {
+    "mountType": "HORSE",
+    "potential": 120,
+    "primaryColor": {
+     "id": 7
+    },
+    "secondaryColor": {
+     "id": 19
+    },
+    "energy": {
+     "current": 0,
+     "max": 50
+    },
+    "estimatedMaxStats": false,
+    "stats": {
+     "SPEED": {
+      "current": 0,
+      "cap": 5
+     },
+     "ACCELERATION": {
+      "current": 0,
+      "cap": 4
+     },
+     "JUMP_HEIGHT": {
+      "current": 0,
+      "cap": 2
+     },
+     "ENERGY": {
+      "current": 0,
+      "cap": 12
+     },
+     "HANDLING": {
+      "current": 0,
+      "cap": 5
+     },
+     "TOUGHNESS": {
+      "current": 0,
+      "cap": 10
+     },
+     "BOOST": {
+      "current": 0,
+      "cap": 3
+     },
+     "TRAINING": {
+      "current": 0,
+      "cap": 6
+     }
+    },
+    "maxStats": {
+     "SPEED": 5,
+     "ACCELERATION": 4,
+     "JUMP_HEIGHT": 2,
+     "ENERGY": 12,
+     "HANDLING": 5,
+     "TOUGHNESS": 10,
+     "BOOST": 3,
+     "TRAINING": 6
+    },
+    "name": null
+   }
+  },
+  {
+   "id": "horse-cap-equals-max",
+   "note": "cap == max == current boundary case",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\udd84\udb81\udf12\udb81\udc0e\udb84\udf64\udb99\udc14\udb82\udc00\udb94\udc50\udb80\udd3c\udb8f\udc02\udb87\ude1e\udb81\udc78\udb9e\udc05\udb8a\udc28\udb81\udea0\udb80\udda0\udb80\udd07\udb86\udc18\udb82\udc64\udb99\udc15\udb80\udd08\udb80\udc50\udb80\udd3c\udb80\ude1e\udb81\udc78\udb81\udd28\udb81\udea0\udb80\udd07\udb86\udc08\udb99\udcff",
+   "base64": "AAMBBRAAEYQHEgQOE2RkFAgAUFABPDwCHh4EeHgFKCgGoAGgAQcYGAhkZBUBCABQATwCHgR4BSgGoAEHGAhk/w==",
+   "rawBytes": [
+    0,
+    3,
+    1,
+    5,
+    16,
+    0,
+    17,
+    132,
+    7,
+    18,
+    4,
+    14,
+    19,
+    100,
+    100,
+    20,
+    8,
+    0,
+    80,
+    80,
+    1,
+    60,
+    60,
+    2,
+    30,
+    30,
+    4,
+    120,
+    120,
+    5,
+    40,
+    40,
+    6,
+    160,
+    1,
+    160,
+    1,
+    7,
+    24,
+    24,
+    8,
+    100,
+    100,
+    21,
+    1,
+    8,
+    0,
+    80,
+    1,
+    60,
+    2,
+    30,
+    4,
+    120,
+    5,
+    40,
+    6,
+    160,
+    1,
+    7,
+    24,
+    8,
+    100,
+    255
+   ],
+   "expected": {
+    "mountType": "HORSE",
+    "potential": 450,
+    "primaryColor": {
+     "id": 4
+    },
+    "secondaryColor": {
+     "id": 14
+    },
+    "energy": {
+     "current": 50,
+     "max": 50
+    },
+    "estimatedMaxStats": true,
+    "stats": {
+     "SPEED": {
+      "current": 40,
+      "cap": 40
+     },
+     "ACCELERATION": {
+      "current": 30,
+      "cap": 30
+     },
+     "JUMP_HEIGHT": {
+      "current": 15,
+      "cap": 15
+     },
+     "ENERGY": {
+      "current": 60,
+      "cap": 60
+     },
+     "HANDLING": {
+      "current": 20,
+      "cap": 20
+     },
+     "TOUGHNESS": {
+      "current": 80,
+      "cap": 80
+     },
+     "BOOST": {
+      "current": 12,
+      "cap": 12
+     },
+     "TRAINING": {
+      "current": 50,
+      "cap": 50
+     }
+    },
+    "maxStats": {
+     "SPEED": 40,
+     "ACCELERATION": 30,
+     "JUMP_HEIGHT": 15,
+     "ENERGY": 60,
+     "HANDLING": 20,
+     "TOUGHNESS": 80,
+     "BOOST": 12,
+     "TRAINING": 50
+    },
+    "name": null
+   }
+  }
+ ],
+ "invalidVectors": [
+  {
+   "id": "missing-end",
+   "note": "End block removed",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\udde8\udb81\udf12\udb80\udd0c\udb84\udf3c\udb99\udc14\udb82\udc00\udb86\udc28\udb80\udd10\udb87\udc02\udb81\ude0c\udb81\udc3c\udb96\ude05\udb85\udc24\udb81\ude32\udb94\udc07\udb82\ude12\udb82\udc1e\udb8b\udc15\udb80\udc08\udb80\udc44\udb80\udd38\udb80\ude20\udb81\udc9c\udb80\udd05\udb8f\udc06\udba1\udc01\udb81\udf24\udb82\udc50",
+   "base64": "AAMBBRAAEegHEgEMEzxkFAgAGCgBEBwCBgwEPFoFFCQGMlAHChIIHiwVAAgARAE4AiAEnAEFPAaEAQckCFA=",
+   "expectedError": "\u7f3a\u5c11\u7ed3\u675f\u5757"
+  },
+  {
+   "id": "wrong-item-type",
+   "note": "Type block says Gear (0) not Mount (5)",
+   "utf16": "\udb80\udc03\udb80\udd00\udb84\udc00\udb84\udde8\udb81\udf12\udb80\udd0c\udb84\udf3c\udb99\udc14\udb82\udc00\udb86\udc28\udb80\udd10\udb87\udc02\udb81\ude0c\udb81\udc3c\udb96\ude05\udb85\udc24\udb81\ude32\udb94\udc07\udb82\ude12\udb82\udc1e\udb8b\udc15\udb80\udc08\udb80\udc44\udb80\udd38\udb80\ude20\udb81\udc9c\udb80\udd05\udb8f\udc06\udba1\udc01\udb81\udf24\udb82\udc50\udbff\udfee",
+   "base64": "AAMBABAAEegHEgEMEzxkFAgAGCgBEBwCBgwEPFoFFCQGMlAHChIIHiwVAAgARAE4AiAEnAEFPAaEAQckCFD/",
+   "expectedError": "\u4e0d\u662f\u5750\u9a91\u7f16\u7801"
+  },
+  {
+   "id": "current-exceeds-cap",
+   "note": "Speed current 99 > cap 20",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\udde8\udb81\udf12\udb80\udd0c\udb84\udf3c\udb99\udc14\udb82\udc00\udbb1\ude01\udb8a\udc01\udb84\udc1c\udb80\ude06\udb83\udc04\udb8f\udc5a\udb81\udd14\udb89\udc06\udb8c\ude50\udb81\udf0a\udb84\ude08\udb87\ude2c\udb85\udd00\udb82\udc00\udb91\udc01\udb8e\udc02\udb88\udc04\udba7\udc01\udb81\udd3c\udb81\ude84\udb80\udd07\udb89\udc08\udb94\udcff",
+   "base64": "AAMBBRAAEegHEgEMEzxkFAgAxgEoARAcAgYMBDxaBRQkBjJQBwoSCB4sFQAIAEQBOAIgBJwBBTwGhAEHJAhQ/w==",
+   "expectedError": "\u5927\u4e8e\u4e0a\u9650"
+  },
+  {
+   "id": "horse-with-altitude",
+   "note": "Horse must not have Altitude stat",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\udde8\udb81\udf12\udb80\udd0c\udb84\udf3c\udb99\udc14\udb82\udc00\udb86\udc28\udb80\udd10\udb87\udc03\udb82\ude10\udb81\udc3c\udb96\ude05\udb85\udc24\udb81\ude32\udb94\udc07\udb82\ude12\udb82\udc1e\udb8b\udc15\udb80\udc08\udb80\udc44\udb80\udd38\udb80\udf14\udb81\udc9c\udb80\udd05\udb8f\udc06\udba1\udc01\udb81\udf24\udb82\udc50\udbff\udfee",
+   "base64": "AAMBBRAAEegHEgEMEzxkFAgAGCgBEBwDChAEPFoFFCQGMlAHChIIHiwVAAgARAE4AxQEnAEFPAaEAQckCFD/",
+   "expectedError": "\u4e0d\u5e94\u5305\u542b Altitude"
+  },
+  {
+   "id": "garbage",
+   "note": "Plain text, not an encoding",
+   "utf16": "hello this is not a mount code",
+   "base64": "",
+   "expectedError": "\u65e0\u6cd5\u8bc6\u522b"
+  }
+ ],
+ "warningVectors": [
+  {
+   "id": "horse-illegal-secondary-colour",
+   "note": "Bay is horse:primary only but used as secondary -> warning",
+   "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\udde8\udb81\udf12\udb80\udd02\udb84\udf3c\udb99\udc14\udb82\udc00\udb86\udc28\udb80\udd10\udb87\udc02\udb81\ude0c\udb81\udc3c\udb96\ude05\udb85\udc24\udb81\ude32\udb94\udc07\udb82\ude12\udb82\udc1e\udb8b\udc15\udb80\udc08\udb80\udc44\udb80\udd38\udb80\ude20\udb81\udc9c\udb80\udd05\udb8f\udc06\udba1\udc01\udb81\udf24\udb82\udc50\udbff\udfee",
+   "base64": "AAMBBRAAEegHEgECEzxkFAgAGCgBEBwCBgwEPFoFFCQGMlAHChIIHiwVAAgARAE4AiAEnAEFPAaEAQckCFD/",
+   "expectWarning": "\u4e0d\u652f\u6301"
+  }
+ ]
+}

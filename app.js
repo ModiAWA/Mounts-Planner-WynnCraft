@@ -194,149 +194,6 @@ function parseNonNegativeInt(value, fallback = 0) {
   return n;
 }
 
-function extractBracketMax(line) {
-  const bracketMatch = line.match(/[\[\(]\s*(\d{1,4})\s*[\]\)]/);
-  if (bracketMatch) {
-    return parseNonNegativeInt(bracketMatch[1], 0);
-  }
-  return null;
-}
-
-function extractStatTripleFromLine(line) {
-  const max = extractBracketMax(line);
-  if (max === null) return null;
-
-  const cleaned = line
-    .replace(/\[.*?\]/g, '')
-    .replace(/\(.*?\)/g, '')
-    .replace(/[iIlL!?@%&©]/g, '')
-    .replace(/\|/g, ' ')
-    .replace(/,/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  const digitStart = cleaned.search(/\d/);
-  if (digitStart === -1) return { level: null, limit: null, max };
-
-  let numStr = cleaned.substring(digitStart)
-    .replace(/\*/g, ' ')
-    .replace(/[^0-9\s]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  const tokens = numStr.match(/\d+/g);
-  if (!tokens || tokens.length < 1) return { level: null, limit: null, max };
-
-  const nums = tokens.map(Number);
-
-  // Case 1: 3+ numbers → find level<=limit<=max
-  if (nums.length >= 3) {
-    for (let i = 0; i <= nums.length - 3; i++) {
-      if (nums[i] <= nums[i + 1] && nums[i + 1] <= nums[i + 2]) {
-        return { level: nums[i], limit: nums[i + 1], max: nums[i + 2] };
-      }
-    }
-    if (nums[0] <= nums[1] && nums[1] <= max)
-      return { level: nums[0], limit: nums[1], max };
-    return { level: null, limit: null, max };
-  }
-
-  // Case 2: 2 numbers → level/limit
-  if (nums.length === 2) {
-    if (nums[0] <= max && nums[1] <= max) {
-      return { level: nums[0], limit: nums[1], max };
-    }
-    return { level: null, limit: null, max };
-  }
-
-  // Case 3: 1 number → try splitting on 7 or 1
-  if (nums.length === 1) {
-    const s = tokens[0];
-    const candidates = [];
-
-    // double char 77/11 split
-    for (let i = 1; i < s.length - 2; i++) {
-      if ((s[i] === '7' || s[i] === '1') && (s[i + 1] === '7' || s[i + 1] === '1')) {
-        const l = s.substring(0, i), r = s.substring(i + 2);
-        if (l.length >= 2 && r.length >= 2) {
-          const ln = parseInt(l), rn = parseInt(r);
-          if (ln && rn && ln <= rn && rn <= max)
-            candidates.push({ level: ln, limit: rn, max, prio: 2 });
-        }
-      }
-    }
-
-    // single char 7/1 split
-    for (let i = 1; i < s.length - 1; i++) {
-      if (s[i] === '7' || s[i] === '1') {
-        const l = s.substring(0, i), r = s.substring(i + 1);
-        if (l && r) {
-          const ln = parseInt(l), rn = parseInt(r);
-          if (ln && rn && ln <= rn && rn <= max)
-            candidates.push({ level: ln, limit: rn, max, prio: 1 });
-        }
-      }
-    }
-
-    if (candidates.length > 0) {
-      candidates.sort((a, b) => b.prio - a.prio || b.level - a.level);
-      return { level: candidates[0].level, limit: candidates[0].limit, max: candidates[0].max };
-    }
-  }
-
-  return { level: null, limit: null, max };
-}
-
-function parseMountOcrText(rawText) {
-  if (!rawText || !rawText.trim()) {
-    return { ok: false, message: "OCR 文本为空" };
-  }
-
-  const lines = rawText
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  const headerIndex = lines.findIndex((line) =>
-    /level/i.test(line) && /limit/i.test(line)
-  );
-  if (headerIndex < 0) {
-    return { ok: false, message: "未找到 Level/Limit 标题行" };
-  }
-
-  const dataLines = [];
-  for (let i = headerIndex + 1; i < lines.length && dataLines.length < 8; i++) {
-    const line = lines[i];
-    if (/feeding|click|rename|combat|quest|table|level|limit|max/i.test(line)) continue;
-    dataLines.push(line);
-  }
-
-  if (dataLines.length < 8) {
-    return { ok: false, message: `标题行下只找到 ${dataLines.length} 行数据，需要8行` };
-  }
-
-  const result = [];
-  for (let i = 0; i < 8; i++) {
-    const triple = extractStatTripleFromLine(dataLines[i]);
-    result.push({
-      attr: ATTR_NAMES[i],
-      level: triple ? triple.level : null,
-      limit: triple ? triple.limit : null,
-      max: triple ? triple.max : null
-    });
-  }
-
-  const missingLevel = result.filter(r => r.level === null).map(r => r.attr);
-  const missingLimit = result.filter(r => r.limit === null).map(r => r.attr);
-
-  return {
-    ok: true,
-    rows: result,
-    missingLevel,
-    missingLimit
-  };
-}
-
 /** 每个等级对应的材料短名称（去掉资源类型后缀） */
 const MATERIAL_SHORT_NAMES = Object.fromEntries(
   Object.entries(MATERIAL_REAL_NAMES_BY_LEVEL).map(([lv, names]) => [
@@ -500,25 +357,6 @@ function validateRows(rows) {
   return { ok: true };
 }
 
-/**
- * 创建 Tesseract Worker — 固定使用 mc 模型（Legacy 引擎）
- */
-async function createTesseractWorker(loggerCallback) {
-  const lang = "mc";
-  const langPath = "./";
-  const corePath = "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-simd.wasm.js";
-  const workerPath = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js";
-
-  console.log("[OCR] 创建 Legacy Worker (OEM=2):", { lang, langPath });
-
-  const worker = await window.Tesseract.createWorker(lang, 2, {
-    corePath,
-    workerPath,
-    langPath,
-    logger: loggerCallback
-  });
-  return worker;
-}
 
 function initNeedPage() {
   const form = document.getElementById("needForm");
@@ -530,24 +368,17 @@ function initNeedPage() {
   const timeEstimateEl = document.getElementById("timeEstimate");
   const modeHint = document.getElementById("modeHint");
 
-  const ocrImageInput = document.getElementById("ocrImageInput");
-  const ocrRecognizeBtn = document.getElementById("ocrRecognizeBtn");
-  const ocrStatus = document.getElementById("ocrStatus");
-  const ocrCard = document.getElementById("ocrCard");
-  const showOriginalBtn = document.getElementById("showOriginalBtn");
-  const showPreprocessedBtn = document.getElementById("showPreprocessedBtn");
-  const preprocCanvas = document.getElementById("preprocCanvas");
-  const preprocCanvasWrap = document.getElementById("preprocCanvasWrap");
-  const originalCanvas = document.getElementById("originalCanvas");
-  const originalCanvasWrap = document.getElementById("originalCanvasWrap");
-  const preprocHint = document.getElementById("preprocHint");
-
-  /** 粘贴方式传入的图片文件，用于显示原图/预处理按钮 */
-  let pastedOcrFile = null;
-
   const solveBtn = document.getElementById("solveBtn");
   const resetBtn = document.getElementById("resetBtn");
   const copyLinkBtn = document.getElementById("copyLinkBtn");
+
+  // Wynntils 坐骑编码导入
+  const mountCodeInput = document.getElementById("mountCodeInput");
+  const importMountBtn = document.getElementById("importMountBtn");
+  const clearCodeBtn = document.getElementById("clearCodeBtn");
+  const pasteCodeBtn = document.getElementById("pasteCodeBtn");
+  const importStatus = document.getElementById("importStatus");
+  const mountPreview = document.getElementById("mountPreview");
 
   const modeSelect = document.getElementById("materialMode");
   const manualLevelSelect = document.getElementById("manualMaterialLevel");
@@ -578,156 +409,6 @@ function initNeedPage() {
       limit: parseNonNegativeInt(item.limit.value, 10),
       max: parseNonNegativeInt(item.max.value, 30)
     }));
-  }
-
-  function setOcrStatus(message) {
-    ocrStatus.textContent = message;
-  }
-
-  // OCR logger
-  function makeOcrLogger(setStatusFn) {
-    return (m) => {
-      if (m.status === "recognizing text" && typeof m.progress === "number") {
-        setStatusFn(`OCR 识别中... ${Math.round(m.progress * 100)}%`);
-      }
-    };
-  }
-
-  function loadImageFromFile(file) {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        resolve(img);
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error("图片加载失败"));
-      };
-      img.src = url;
-    });
-  }
-
-  async function buildOcrCanvas(file) {
-    const img = await loadImageFromFile(file);
-    const scale = 4;
-    const canvas = document.createElement("canvas");
-
-    const cropRightPercent = 0.0;
-    const croppedWidth = Math.floor(img.width * (1 - cropRightPercent));
-
-    canvas.width = Math.max(1, Math.floor(croppedWidth * scale));
-    canvas.height = Math.max(1, Math.floor(img.height * scale));
-    const ctx = canvas.getContext("2d");
-
-    ctx.imageSmoothingEnabled = false;
-
-    ctx.drawImage(
-      img,
-      0, 0, croppedWidth, img.height,
-      0, 0, canvas.width, canvas.height
-    );
-
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const gray = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
-      const binary = gray > 65 ? 0 : 255;
-      data[i] = binary;
-      data[i + 1] = binary;
-      data[i + 2] = binary;
-    }
-    ctx.putImageData(imageData, 0, 0);
-
-    return canvas;
-  }
-
-  async function recognizeAndApplyOcr(file) {
-    if (!file) {
-      alert("请先选择或粘贴截图文件");
-      return;
-    }
-
-    if (!window.Tesseract || !window.Tesseract.createWorker) {
-      alert("OCR 引擎未加载，请检查网络后重试。");
-      return;
-    }
-
-    ocrRecognizeBtn.disabled = true;
-    setOcrStatus("OCR 识别中...");
-
-    let worker = null;
-    try {
-      const canvas = await buildOcrCanvas(file);
-
-      console.log("[OCR] 创建 Worker (mc 模型)");
-      worker = await createTesseractWorker(makeOcrLogger(setOcrStatus));
-
-      console.log("[OCR] 开始识别...");
-      const result = await worker.recognize(canvas);
-
-      const rawText = result?.data?.text || "";
-      console.log("[OCR] 识别完成, 文本长度:", rawText.length);
-
-      // 自动应用识别结果到表格
-      const parsed = parseMountOcrText(rawText);
-      if (!parsed.ok) {
-        setOcrStatus(`OCR 识别完成，但解析失败: ${parsed.message}`);
-        alert(`OCR 识别完成但解析失败: ${parsed.message}\n\n识别文本:\n${rawText.slice(0, 500)}`);
-        return;
-      }
-
-      parsed.rows.forEach((item, idx) => {
-        if (item.max !== null) {
-          rowInputs[idx].max.value = String(item.max);
-        }
-        if (item.level !== null) {
-          rowInputs[idx].level.value = String(item.level);
-        }
-        if (item.limit !== null) {
-          rowInputs[idx].limit.value = String(item.limit);
-        }
-      });
-
-      syncModeHint(false);
-
-      const missingBoth = parsed.missingLevel.filter(a => parsed.missingLimit.includes(a));
-      const missingOnlyLevel = parsed.missingLevel.filter(a => !parsed.missingLimit.includes(a));
-      const missingOnlyLimit = parsed.missingLimit.filter(a => !parsed.missingLevel.includes(a));
-
-      const msgs = [];
-      if (missingBoth.length) msgs.push(`缺失 Level 和 Limit: ${missingBoth.join(", ")}`);
-      if (missingOnlyLevel.length) msgs.push(`缺失 Level: ${missingOnlyLevel.join(", ")}`);
-      if (missingOnlyLimit.length) msgs.push(`缺失 Limit: ${missingOnlyLimit.join(", ")}`);
-
-      if (msgs.length > 0) {
-        setOcrStatus(`已识别并填充，但 ${msgs.join("；")}。请手动补全后计算。`);
-        alert(`OCR 识别结果已部分填入表格。\n\n${msgs.join("\n")}\n\n请手动补全后点击计算。`);
-      } else {
-        setOcrStatus("OCR 识别并完美填充 8/8 项属性！");
-      }
-    } catch (err) {
-      let errorMsg = "未知错误";
-      if (err) {
-        if (typeof err === "string") {
-          errorMsg = err;
-        } else if (err.message) {
-          errorMsg = err.message;
-        } else if (err.toString) {
-          errorMsg = err.toString();
-        }
-        console.error("[OCR] 错误详情:", err);
-        if (err.stack) console.error("[OCR] Stack:", err.stack);
-      }
-      setOcrStatus(`OCR 识别失败: ${errorMsg}`);
-      alert(`OCR 识别失败: ${errorMsg}\n\n请查看控制台 (F12) 获取详细错误信息。`);
-    } finally {
-      if (worker) {
-        try { await worker.terminate(); } catch (e) { /* ignore */ }
-      }
-      ocrRecognizeBtn.disabled = false;
-    }
   }
 
   function renderManualLevelOptions(preferUsable) {
@@ -922,35 +603,6 @@ function initNeedPage() {
 
   // --- 事件绑定 ---
 
-  // 粘贴图片 → 保存文件 + 直接识别并应用
-  ocrCard.addEventListener("paste", async (e) => {
-    if (!e.clipboardData) return;
-    const items = e.clipboardData.items;
-    if (!items) return;
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
-      if (item.kind === "file" && item.type.startsWith("image/")) {
-        e.preventDefault();
-        const file = item.getAsFile();
-        if (file) {
-          pastedOcrFile = file;
-          ocrImageInput.value = "";
-          await recognizeAndApplyOcr(file);
-        }
-        break;
-      }
-    }
-  });
-
-  // 文件选择 → 直接识别并应用
-  ocrImageInput.addEventListener("change", async () => {
-    const file = ocrImageInput.files && ocrImageInput.files[0];
-    if (file) {
-      pastedOcrFile = null; // 文件选择器优先
-      await recognizeAndApplyOcr(file);
-    }
-  });
-
   function syncModeVisibility() {
     const mode = modeSelect.value;
     manualRow.hidden = mode !== "manual";
@@ -963,83 +615,6 @@ function initNeedPage() {
   });
   rowInputs.forEach((item) => {
     item.level.addEventListener("input", () => syncModeHint(false));
-  });
-
-  ocrRecognizeBtn.addEventListener("click", () => {
-    ocrImageInput.click();
-  });
-
-  function hideOriginalView() {
-    originalCanvasWrap.hidden = true;
-    showOriginalBtn.textContent = "显示原图";
-  }
-
-  function hidePreprocView() {
-    preprocCanvasWrap.hidden = true;
-    showPreprocessedBtn.textContent = "显示预处理";
-  }
-
-  function getOcrSourceFile() {
-    const fromInput = ocrImageInput.files && ocrImageInput.files[0];
-    if (fromInput) return fromInput;
-    if (pastedOcrFile) return pastedOcrFile;
-    return null;
-  }
-
-  showOriginalBtn.addEventListener("click", async () => {
-    const file = getOcrSourceFile();
-    if (!file) {
-      preprocHint.textContent = "请先选择或粘贴截图文件";
-      return;
-    }
-    if (!originalCanvasWrap.hidden) {
-      // 已显示 → 收起
-      hideOriginalView();
-      preprocHint.textContent = "";
-      return;
-    }
-    try {
-      const img = await loadImageFromFile(file);
-      originalCanvas.width = img.width;
-      originalCanvas.height = img.height;
-      const ctx = originalCanvas.getContext("2d");
-      ctx.drawImage(img, 0, 0);
-      hidePreprocView();
-      originalCanvasWrap.hidden = false;
-      showOriginalBtn.textContent = "收起原图";
-      originalCanvasWrap.scrollIntoView({ behavior: "smooth", block: "center" });
-      preprocHint.textContent = `已显示原图 (${img.width}×${img.height})`;
-    } catch (err) {
-      preprocHint.textContent = `原图加载失败: ${err?.message || "未知错误"}`;
-    }
-  });
-
-  showPreprocessedBtn.addEventListener("click", async () => {
-    const file = getOcrSourceFile();
-    if (!file) {
-      preprocHint.textContent = "请先选择或粘贴截图文件";
-      return;
-    }
-    if (!preprocCanvasWrap.hidden) {
-      // 已显示 → 收起
-      hidePreprocView();
-      preprocHint.textContent = "";
-      return;
-    }
-    try {
-      const processed = await buildOcrCanvas(file);
-      preprocCanvas.width = processed.width;
-      preprocCanvas.height = processed.height;
-      const ctx = preprocCanvas.getContext("2d");
-      ctx.drawImage(processed, 0, 0);
-      hideOriginalView();
-      preprocCanvasWrap.hidden = false;
-      showPreprocessedBtn.textContent = "收起预处理";
-      preprocCanvasWrap.scrollIntoView({ behavior: "smooth", block: "center" });
-      preprocHint.textContent = `已显示预处理图像 (${processed.width}×${processed.height})`;
-    } catch (err) {
-      preprocHint.textContent = `预处理失败: ${err?.message || "未知错误"}`;
-    }
   });
 
   // ===== Toast 提示 =====
@@ -1056,6 +631,138 @@ function initNeedPage() {
     clearTimeout(el._timer);
     el._timer = setTimeout(() => el.classList.remove("show"), 2500);
   }
+
+  // ===== Wynntils 坐骑编码导入 =====
+
+  /** 渲染导入状态（错误为红色，警告为琥珀色，成功为绿色） */
+  function setImportStatus(message, level) {
+    if (!message) {
+      importStatus.hidden = true;
+      importStatus.textContent = "";
+      importStatus.className = "hint";
+      return;
+    }
+    importStatus.hidden = false;
+    importStatus.textContent = message;
+    importStatus.className = `hint import-status import-status-${level || "info"}`;
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  /** 渲染解码出的坐骑摘要 */
+  function renderMountPreview(decoded) {
+    const mount = decoded.mount;
+    const colorLabel = (color) => {
+      if (!color || color.id === 0) return "未知";
+      return escapeHtml(color.name || `#${color.id}`);
+    };
+
+    const chips = [
+      `${escapeHtml(mount.typeName)}${decoded.name ? ` · ${escapeHtml(decoded.name)}` : ""}`,
+      `潜力 ${mount.potential}`,
+      `能量 ${mount.energy.current}/${mount.energy.max}`,
+      `颜色 ${colorLabel(mount.primaryColor)} / ${colorLabel(mount.secondaryColor)}`
+    ];
+
+    mountPreview.innerHTML = `
+      <div class="preview-head">解析成功</div>
+      <div class="preview-chips">
+        ${chips.map((chip) => `<span class="preview-chip">${chip}</span>`).join("")}
+      </div>
+      ${
+        mount.estimatedMaxStats
+          ? '<p class="preview-note">注意：最大值为游戏内估算值，可能并非精确上限。</p>'
+          : ""
+      }
+    `;
+    mountPreview.hidden = false;
+  }
+
+  /** 把解码结果写回 8 行属性表 */
+  function applyDecodedMount(decoded) {
+    decoded.rows.forEach((row, idx) => {
+      rowInputs[idx].level.value = String(row.level);
+      rowInputs[idx].limit.value = String(row.limit);
+      rowInputs[idx].max.value = String(row.max);
+    });
+    saveFormToStorage();
+    syncModeHint(true);
+  }
+
+  function handleMountImport() {
+    const raw = mountCodeInput.value;
+
+    if (!raw || !raw.trim()) {
+      setImportStatus("请先粘贴 Wynntils 坐骑编码", "error");
+      return;
+    }
+
+    let decoded;
+    try {
+      decoded = MountCodec.decodeMountShareString(raw);
+    } catch (err) {
+      mountPreview.hidden = true;
+      const message = err && err.message ? err.message : "无法解析这段编码";
+      setImportStatus(message, "error");
+      return;
+    }
+
+    applyDecodedMount(decoded);
+    renderMountPreview(decoded);
+
+    if (decoded.warnings && decoded.warnings.length) {
+      setImportStatus(
+        `已导入 ${decoded.mount.typeName}，但存在提示：${decoded.warnings.join("；")}`,
+        "warn"
+      );
+    } else {
+      setImportStatus(`已导入 ${decoded.mount.typeName} 坐骑属性，可点击「计算最少素材」。`, "ok");
+    }
+
+    showToast("坐骑属性已导入");
+  }
+
+  importMountBtn.addEventListener("click", handleMountImport);
+
+  clearCodeBtn.addEventListener("click", () => {
+    mountCodeInput.value = "";
+    mountPreview.hidden = true;
+    setImportStatus("");
+    mountCodeInput.focus();
+  });
+
+  pasteCodeBtn.addEventListener("click", async () => {
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) {
+        setImportStatus("当前浏览器不支持读取剪贴板，请手动粘贴（Ctrl+V）", "warn");
+        return;
+      }
+      const text = await navigator.clipboard.readText();
+      if (!text || !text.trim()) {
+        setImportStatus("剪贴板中没有内容", "warn");
+        return;
+      }
+      mountCodeInput.value = text;
+      setImportStatus("已从剪贴板读取，点击「导入编码」解析", "info");
+    } catch (_) {
+      setImportStatus("读取剪贴板失败，请手动粘贴（Ctrl+V）", "warn");
+    }
+  });
+
+  // Ctrl/Cmd + Enter 直接导入
+  mountCodeInput.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      handleMountImport();
+    }
+  });
 
   /** 从 pickedMaterials 更新 pickStatus 摘要 */
   function updatePickSummary() {
