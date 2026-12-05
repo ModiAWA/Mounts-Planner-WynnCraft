@@ -1200,6 +1200,12 @@ function initNeedPage() {
 
     if (timedOutNoSolution) {
       resultCard.hidden = true;
+      // 与「无可行解」分支保持一致：清空上一次的残留结果，避免 DOM 里留着旧数据
+      bestCountEl.textContent = "-";
+      selectedLevelEl.textContent = "-";
+      timeEstimateEl.textContent = "-";
+      usageBody.innerHTML = "";
+      overflowGrid.innerHTML = "";
       alert(
         `计算超时：未能在 ${budgetSeconds} 秒内找到可行解。\n\n` +
           "请检查各属性的 Max 与 Limit 差值是否过大。"
