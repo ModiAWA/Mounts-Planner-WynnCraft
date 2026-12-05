@@ -447,10 +447,14 @@ function initNeedPage() {
   });
 
   /**
-   * 按「输入框原始文本」解析整数，语义与分享链接一致：
-   * `<input type="number">` 允许 "1e4"（= 10000），而 parseInt("1e4") 是 1。
-   * 用同一套解析可避免「同一表单，计算按 1、复制链接按 10000」的分裂。
-   * 空值或非法值回退到默认值。
+   * 按「输入框原始文本」解析整数。
+   *
+   * 用 Number 而不是 parseInt：`<input type="number">` 允许输入 "1e4"（= 10000），
+   * 而 parseInt("1e4") 是 1，用 parseInt 会让计算把 10000 当成 1。
+   *
+   * 与分享链接的差别仅在容错策略：分享链接对非法值直接报错（避免生成错误链接），
+   * 这里为了不打断计算，空值/负数/非数字回退到默认值，小数按截断处理
+   * （保持与旧实现 parseInt 一致的行为）。
    */
   function parseFormInt(value, fallback) {
     const text = String(value == null ? "" : value).trim();
