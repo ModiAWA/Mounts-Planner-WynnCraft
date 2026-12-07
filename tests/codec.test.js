@@ -50,7 +50,7 @@ function loadVectors() {
   return JSON.parse(fs.readFileSync(VECTOR_FILE, "utf8"));
 }
 
-const { vectors, invalidVectors, warningVectors = [] } = loadVectors();
+const { vectors, invalidVectors } = loadVectors();
 
 console.log(`\nWynntils mount codec tests (${vectors.length} valid, ${invalidVectors.length} invalid vectors)\n`);
 

@@ -616,7 +616,6 @@ def main():
         "generatedBy": "independent Python encoder (Wynntils ENCODING_STANDARD v4)",
         "vectors": vectors,
         "invalidVectors": invalid + [colour_reject],
-        "warningVectors": [],
     }
     out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mount-vectors.json")
     with open(out_path, "w", encoding="utf-8") as fh:

@@ -200,17 +200,26 @@
   }
 
   /**
-   * 从整段输入里取出 `"坐骑名"` 后缀。
-   * 允许编码被聊天栏换行拆成多段（段间可能夹空白），名字取编码之后引号内的内容。
+   * 取编码之后的 `"坐骑名"` 后缀。
+   *
+   * 规范要求名字紧跟编码之后（只有一个空格），因此这里：
+   *   1. 先把锚点定位到「实际使用的编码」之后——多段拼接时锚点是最后一段，
+   *      因为聊天栏换行时名字跟在最后一段后面；
+   *   2. 锚点到引号之间只允许空白，否则那不是这只坐骑的名字
+   *      （避免把聊天里别人的引号内容、或前面其它物品的名字当成坐骑名）。
+   *
+   * @param {string} text 原始输入
+   * @param {string} anchorRun 实际使用的编码片段（多段时为最后一段）
    */
-  function extractShareName(text) {
-    const match = text.match(/"([^"]*)"/);
-    if (!match) return null;
+  function extractShareName(text, anchorRun) {
+    if (!anchorRun) return null;
 
-    // 名字前必须出现过编码字符，否则引号内容不是坐骑名
-    const before = text.slice(0, match.index);
-    const hasEncoded = Array.from(before).some((ch) => isPrivateUseCodePoint(ch.codePointAt(0)));
-    if (!hasEncoded) return null;
+    const anchorIndex = text.lastIndexOf(anchorRun);
+    if (anchorIndex < 0) return null;
+
+    const trailing = text.slice(anchorIndex + anchorRun.length);
+    const match = trailing.match(/^\s*"([^"]*)"/);
+    if (!match) return null;
 
     const name = match[1].trim();
     return name || null;
@@ -576,10 +585,9 @@
     const { blocks } = parsed;
     const problems = [];
 
+    // 非坐骑类型在 parseBlocks 读到 Type 块时就已抛错，这里只剩「缺 Type 块」的情况
     if (parsed.itemType === null) {
       problems.push("缺少物品类型块");
-    } else if (parsed.itemType !== ITEM_TYPE_MOUNT) {
-      problems.push(`这不是坐骑编码（物品类型 ${parsed.itemType}，坐骑应为 ${ITEM_TYPE_MOUNT}）`);
     }
 
     if (blocks.mountType === null) {
@@ -788,8 +796,19 @@
       }
       runs.forEach((run) => candidates.push({ run, combined: false }));
 
+      // 优先保留「信息量高」的错误：多段尝试时，拼接失败的错误往往是
+      // 「起始块不对」这类噪声，而 NOT_MOUNT / BAD_COLOR 才真正说明问题。
+      const INFORMATIVE = {
+        NOT_MOUNT: true,
+        BAD_MOUNT: true,
+        BAD_COLOR: true,
+        BAD_STAT: true,
+        STAT_COUNT: true
+      };
       let lastError = null;
+      let informativeError = null;
       let chosen = null;
+
       for (const candidate of candidates) {
         try {
           const decodedBytes = encodedRunToBytes(candidate.run);
@@ -800,17 +819,20 @@
           break;
         } catch (err) {
           lastError = err;
+          if (err && INFORMATIVE[err.code] && !informativeError) {
+            informativeError = err;
+          }
         }
       }
 
       if (!chosen) {
-        throw lastError || fail("无法解析编码数据", "BAD_INPUT");
+        throw informativeError || lastError || fail("无法解析编码数据", "BAD_INPUT");
       }
 
       // 编码字符串之后可能跟着 ` "坐骑名"`。
-      // 编码可能被聊天栏换行拆成多段，因此整体扫描一次：取私有区字符结束之后、
-      // 第一个 `"名字"` 作为坐骑名，不依赖「单段」这个条件。
-      name = extractShareName(text);
+      // 多段拼接时名字跟在最后一段之后，因此锚点取最后一段。
+      const anchorRun = chosen.combined ? runs[runs.length - 1] : chosen.run;
+      name = extractShareName(text, anchorRun);
     } else if (looksLikeBase64(text)) {
       source = "base64";
       bytes = decodeBase64(text);

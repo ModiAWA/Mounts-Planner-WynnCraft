@@ -71,7 +71,7 @@ node tests/share-link.test.js   # 分享链接编解码（含旧格式兼容）
 python3 tests/fixtures/generate-vectors.py   # 重新生成 mount-vectors.json
 ```
 
-覆盖范围：8 个合法向量（Horse / Wyvern / Adasaur、奇数补位字节、varint 大数值、零值与边界）、5 个必须拒绝的非法向量、1 个只告警不拒绝的向量，以及 Wynntils 官方 `TestEncodedByteBuffer` 的文本层用例。
+覆盖范围：8 个合法向量（Horse / Wyvern / Adasaur、奇数补位字节、varint 大数值、零值与边界）、6 个必须拒绝的非法向量，以及 Wynntils 官方 `TestEncodedByteBuffer` 的文本层用例。
 
 ## 部署提示
 

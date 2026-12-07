@@ -1163,6 +1163,5 @@
    "base64": "AAMBBRAAEegHEgECEzxkFAgAGCgBEBwCBgwEPFoFFCQGMlAHChIIHiwVAAgARAE4AiAEnAEFPAaEAQckCFD/",
    "expectedError": "\u989c\u8272\u69fd\u4f4d\u4e0d\u5408\u6cd5"
   }
- ],
- "warningVectors": []
+ ]
 }

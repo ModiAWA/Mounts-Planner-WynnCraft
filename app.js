@@ -803,18 +803,11 @@ function initNeedPage() {
   importMountBtn.addEventListener("click", handleMountImport);
 
   clearCodeBtn.addEventListener("click", () => {
+    // 只清空粘贴的编码，不动属性表：
+    // 属性表可能包含用户手工填写的数据，静默重置并写入缓存会造成数据丢失。
     mountCodeInput.value = "";
     mountPreview.hidden = true;
     setImportStatus("");
-    // 「清空」的含义是撤销导入：把属性表恢复默认值，并隐藏旧结果
-    rowInputs.forEach((item) => {
-      item.level.value = "1";
-      item.limit.value = "10";
-      item.max.value = "30";
-    });
-    saveFormToStorage();
-    syncModeHint(true);
-    hideResultCard();
     mountCodeInput.focus();
   });
 
@@ -1109,9 +1102,15 @@ function initNeedPage() {
       }
     };
 
-    // 双重 setTimeout：让浏览器先完成一次样式/布局与绘制，再进入同步计算。
-    // 单用 requestAnimationFrame 在后台标签页或无渲染帧的环境里可能被节流甚至不触发。
-    setTimeout(() => setTimeout(run, 0), 0);
+    // 双 requestAnimationFrame：第一次回调在样式/布局计算后、绘制前，
+    // 嵌套第二次才能确保「计算中…」真的被绘制到屏幕上；
+    // 两次 setTimeout 不产生渲染帧，按钮文字在阻塞期间不会更新。
+    // 无渲染帧的环境（如后台标签页）退化为 setTimeout。
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => requestAnimationFrame(run));
+    } else {
+      setTimeout(run, 0);
+    }
   });
 
   /** 显示「计算中」状态，返回恢复函数 */
