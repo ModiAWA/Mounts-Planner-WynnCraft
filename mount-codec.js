@@ -53,9 +53,9 @@
 
   /** 坐骑类型（MountType） */
   const MOUNT_TYPES = {
-    0: { key: "HORSE", name: "Horse", item: "Saddle", level: 9 },
-    1: { key: "WYVERN", name: "Wyvern", item: "Reins", level: 84 },
-    2: { key: "ADASAUR", name: "Adasaur", item: "Harness", level: 115 }
+    0: { key: "HORSE", name: "Horse" },
+    1: { key: "WYVERN", name: "Wyvern" },
+    2: { key: "ADASAUR", name: "Adasaur" }
   };
 
   /**
@@ -66,7 +66,7 @@
     { encodingId: 0, key: "SPEED", name: "Speed", plannerAttr: "Speed" },
     { encodingId: 1, key: "ACCELERATION", name: "Acceleration", plannerAttr: "Acceleration" },
     { encodingId: 2, key: "JUMP_HEIGHT", name: "Jump Height", plannerAttr: "Altitude" },
-    { encodingId: 3, key: "ALTITUDE", name: "Altitude", plannerAttr: "Altitude", wyvernOnly: true },
+    { encodingId: 3, key: "ALTITUDE", name: "Altitude", plannerAttr: "Altitude" },
     { encodingId: 4, key: "ENERGY", name: "Energy", plannerAttr: "Energy" },
     { encodingId: 5, key: "HANDLING", name: "Handling", plannerAttr: "Handling" },
     { encodingId: 6, key: "TOUGHNESS", name: "Toughness", plannerAttr: "Toughness" },
@@ -145,7 +145,11 @@
   /** 未识别颜色（id 0，规范保留为 unknown） */
   const UNKNOWN_COLOR = { id: 0, key: "unknown", name: "Unknown" };
 
-  /** 规划表属性顺序，与 app.js 的 ATTR_NAMES 保持一致 */
+  /**
+   * 规划表属性顺序。
+   * 必须与 app.js 顶部的 ATTR_NAMES 完全一致（两处独立维护，改动时需同步）。
+   * 解码结果通过 toPlannerRows() 按这个顺序产出，再由 app.js 按行号写回表单。
+   */
   const PLANNER_ATTRS = [
     "Speed",
     "Acceleration",
@@ -193,6 +197,23 @@
     }
     if (current) runs.push(current);
     return runs;
+  }
+
+  /**
+   * 从整段输入里取出 `"坐骑名"` 后缀。
+   * 允许编码被聊天栏换行拆成多段（段间可能夹空白），名字取编码之后引号内的内容。
+   */
+  function extractShareName(text) {
+    const match = text.match(/"([^"]*)"/);
+    if (!match) return null;
+
+    // 名字前必须出现过编码字符，否则引号内容不是坐骑名
+    const before = text.slice(0, match.index);
+    const hasEncoded = Array.from(before).some((ch) => isPrivateUseCodePoint(ch.codePointAt(0)));
+    if (!hasEncoded) return null;
+
+    const name = match[1].trim();
+    return name || null;
   }
 
   /** 私有区字符 -> 字节数组 */
@@ -313,6 +334,11 @@
         multiplier *= 128;
         byteCount += 1;
 
+        // JS 的 Number 超过 2^53 会丢精度；正常坐骑数据远达不到，属恶意输入加固
+        if (!Number.isSafeInteger(value)) {
+          fail(`${label} 的 varint 数值超出安全整数范围，数据可能已损坏`, "BAD_VARINT");
+        }
+
         if ((byte & 0x80) === 0) break;
         if (byteCount >= 10) {
           fail(`${label} 的 varint 超过 10 字节，数据可能已损坏`, "BAD_VARINT");
@@ -334,11 +360,40 @@
       }
       const slice = this.bytes.slice(start, this.pos);
       this.pos += 1;
-      return String.fromCharCode.apply(null, slice);
+
+      // String.fromCharCode.apply 在参数过多时会抛 RangeError（非 MountCodecError），
+      // 破坏对外错误契约，因此分块转换并限制长度。
+      if (slice.length > 4096) {
+        fail(`${label} 过长（${slice.length} 字节），数据可能已损坏`, "BAD_NAME");
+      }
+      let text = "";
+      const CHUNK = 1024;
+      for (let i = 0; i < slice.length; i += CHUNK) {
+        text += String.fromCharCode.apply(null, slice.slice(i, i + CHUNK));
+      }
+      return text;
     }
   }
 
   // ===== 块解析 =====
+
+  /** 常见 ItemType 的中文名，用于「这不是坐骑编码」的提示 */
+  const ITEM_TYPE_NAMES = {
+    0x00: "普通装备 (Gear)",
+    0x01: "典籍 (Tome)",
+    0x02: "护符 (Charm)",
+    0x03: "制作装备 (Crafted Gear)",
+    0x04: "制作消耗品 (Crafted Consumable)"
+  };
+
+  function describeNonMountType(itemType) {
+    const name = ITEM_TYPE_NAMES[itemType];
+    if (name) {
+      return `这不是坐骑编码：解析到的是${name}（物品类型 ${itemType}），请粘贴坐骑的分享编码`;
+    }
+    return `这不是坐骑编码：物品类型为 ${itemType}，坐骑应为 ${ITEM_TYPE_MOUNT}`;
+  }
+
 
   function readMountStats(reader) {
     const count = reader.readU8("Mount Stats 数量");
@@ -425,15 +480,23 @@
       const id = reader.readU8("块 id");
       if (id === BLOCK.END) break;
 
-      if (seen.has(id)) {
-        fail(`编码数据中出现重复的块 0x${id.toString(16).toUpperCase()}`, "DUPLICATE_BLOCK");
+      // 规范允许多个 Name 块（对 mount 一律丢弃），其余块重复则判无效
+      if (id !== BLOCK.NAME) {
+        if (seen.has(id)) {
+          fail(`编码数据中出现重复的块 0x${id.toString(16).toUpperCase()}`, "DUPLICATE_BLOCK");
+        }
+        seen.add(id);
       }
-      seen.add(id);
 
       switch (id) {
-        case BLOCK.TYPE:
+        case BLOCK.TYPE: {
           itemType = reader.readU8("物品类型");
+          // 提前判定：非坐骑编码后面会撞上不认识的块，那时报「未知块」会误导用户
+          if (itemType !== ITEM_TYPE_MOUNT) {
+            fail(describeNonMountType(itemType), "NOT_MOUNT");
+          }
           break;
+        }
 
         case BLOCK.NAME:
           // 规范要求解码器忽略坐骑的 Name 块（名字由聊天纯文本提供）
@@ -535,6 +598,12 @@
       problems.push("缺少坐骑能量块");
     } else if (blocks.energy.current < 0 || blocks.energy.max < 0) {
       problems.push("坐骑能量不能为负数");
+    } else if (
+      blocks.energy.current > MAX_STAT_VALUE ||
+      blocks.energy.max > MAX_STAT_VALUE
+    ) {
+      // 与属性共用同一上限，避免异常巨大的 varint 被当成合法能量显示
+      problems.push(`坐骑能量超出范围 0-${MAX_STAT_VALUE}`);
     }
 
     if (!blocks.stats) {
@@ -640,23 +709,33 @@
       warnings.push(`潜力 ${potential} 与属性上限之和 ${maxSum} 的差值超出允许范围`);
     }
 
-    // 颜色合法性（软性校验：颜色不影响规划计算）
-    // id 0 是规范定义的「未知」占位值，属于正常情况，不告警。
-    // 颜色块在规范中是可选的（🟡），缺失时按「未知」处理。
+    // 颜色校验：按官方 Mount Checks 处理。
+    // - id 0 是规范定义的「unknown」占位值，任何坐骑都允许，且不告警
+    // - 已知颜色出现在该坐骑类型不允许的槽位 → 按规范拒绝整只坐骑
+    //   （这类数据不可能由正常游戏生成）
+    // - 未知颜色 id（不在颜色表里）→ 规范按 unknown 处理，仅提示
+    //   （Wynntils 会运行时下载颜色表，新颜色不应阻塞导入）
+    // 颜色块在规范中是可选的（🟡），缺失时按 unknown 处理。
     const colorBlock = blocks.color || { primary: 0, secondary: 0 };
     const primaryColor = describeColor(colorBlock.primary, mountType.key, "primary");
     const secondaryColor = describeColor(colorBlock.secondary, mountType.key, "secondary");
-    if (primaryColor.id !== 0 && !primaryColor.known) {
-      warnings.push(`未知的主色 id: ${primaryColor.id}`);
-    }
-    if (secondaryColor.id !== 0 && !secondaryColor.known) {
-      warnings.push(`未知的副色 id: ${secondaryColor.id}`);
-    }
+
+    const colorProblems = [];
     if (primaryColor.known && !primaryColor.valid) {
-      warnings.push(`${mountType.name} 不支持「${primaryColor.name}」作为主色`);
+      colorProblems.push(`${mountType.name} 不支持「${primaryColor.name}」作为主色`);
     }
     if (secondaryColor.known && !secondaryColor.valid) {
-      warnings.push(`${mountType.name} 不支持「${secondaryColor.name}」作为副色`);
+      colorProblems.push(`${mountType.name} 不支持「${secondaryColor.name}」作为副色`);
+    }
+    if (colorProblems.length) {
+      fail(`颜色槽位不合法：${colorProblems.join("；")}`, "BAD_COLOR", colorProblems);
+    }
+
+    if (primaryColor.id !== 0 && !primaryColor.known) {
+      warnings.push(`未知的主色 id: ${primaryColor.id}（按「未知」处理）`);
+    }
+    if (secondaryColor.id !== 0 && !secondaryColor.known) {
+      warnings.push(`未知的副色 id: ${secondaryColor.id}（按「未知」处理）`);
     }
 
     return { mountType, rows, maxSum, primaryColor, secondaryColor };
@@ -728,15 +807,10 @@
         throw lastError || fail("无法解析编码数据", "BAD_INPUT");
       }
 
-      // 编码字符串之后可能跟着 ` "坐骑名"`，只有单段输入才可靠地定位后缀。
-      if (!chosen.combined) {
-        const runIndex = text.indexOf(chosen.run);
-        const trailing = text.slice(runIndex + chosen.run.length);
-        const nameMatch = trailing.match(/^\s+"([^"]+)"\s*$/);
-        if (nameMatch) {
-          name = nameMatch[1];
-        }
-      }
+      // 编码字符串之后可能跟着 ` "坐骑名"`。
+      // 编码可能被聊天栏换行拆成多段，因此整体扫描一次：取私有区字符结束之后、
+      // 第一个 `"名字"` 作为坐骑名，不依赖「单段」这个条件。
+      name = extractShareName(text);
     } else if (looksLikeBase64(text)) {
       source = "base64";
       bytes = decodeBase64(text);

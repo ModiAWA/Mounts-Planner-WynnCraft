@@ -82,12 +82,14 @@
         <section class="card config-card" id="importCard">
           <h3>Wynntils 坐骑导入</h3>
           <p class="hint">粘贴 Wynntils 分享的坐骑编码，自动填充下方属性表</p>
+          <label for="mountCodeInput" class="visually-hidden">Wynntils 坐骑编码</label>
           <textarea
             id="mountCodeInput"
             class="mount-code-input"
             rows="3"
             spellcheck="false"
             autocomplete="off"
+            aria-describedby="importStatus"
             placeholder="在此粘贴坐骑编码（聊天栏复制的怪异字符，或 Base64）"
           ></textarea>
           <div class="import-row">

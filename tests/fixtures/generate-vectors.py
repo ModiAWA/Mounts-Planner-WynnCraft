@@ -2,8 +2,9 @@
 """Independent Wynntils mount encoder used to generate test vectors.
 
 Written from the Wynntils encoding standard (docs/ENCODING_STANDARD.md v4)
-and the Java transformers. Deliberately separate from /gh/Mount/mount-codec.js
-so that agreement between the two implementations is meaningful.
+and the Java transformers. Deliberately shares no code with the JavaScript
+decoder (mount-codec.js) so that agreement between the two implementations is
+meaningful.
 """
 import base64
 import json
@@ -505,12 +506,12 @@ def main():
         "estimatedMaxStats": False,
         "stats": horse_stats(), "maxStats": horse_max(),
     })
-    colour_warn = {
+    colour_reject = {
         "id": "horse-illegal-secondary-colour",
-        "note": "Bay is horse:primary only but used as secondary -> warning",
+        "note": "Bay is horse:primary only but used as secondary -> must be rejected",
         "utf16": bytes_to_utf16(wrong_colour),
         "base64": base64.b64encode(wrong_colour).decode("ascii"),
-        "expectWarning": "不支持",
+        "expectedError": "颜色槽位不合法",
     }
 
     # --- invalid vectors: a decoder must reject these ---
@@ -614,8 +615,8 @@ def main():
     payload = {
         "generatedBy": "independent Python encoder (Wynntils ENCODING_STANDARD v4)",
         "vectors": vectors,
-        "invalidVectors": invalid,
-        "warningVectors": [colour_warn],
+        "invalidVectors": invalid + [colour_reject],
+        "warningVectors": [],
     }
     out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mount-vectors.json")
     with open(out_path, "w", encoding="utf-8") as fh:

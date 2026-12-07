@@ -30,7 +30,8 @@ WynnCraft 坐骑属性规划小工具：根据当前坐骑的 `Level / Limit / M
 - **聊天栏形式**：在游戏内用 Wynntils 分享坐骑后复制到的那串「怪异字符」（Unicode 补充私有区 A/B 码位），后面可带 ` "名字"` 后缀；
 - **Base64 形式**：同样字节的 Base64 编码。
 
-解析逻辑位于 `mount-codec.js`，依据 Wynntils 官方 [ENCODING_STANDARD.md](https://github.com/Wynntils/Wynntils/blob/HEAD/docs/ENCODING_STANDARD.md)（编码版本 1–4，当前为 v4）：
+解析逻辑位于 `mount-codec.js`，依据 Wynntils 官方 [ENCODING_STANDARD.md](https://github.com/Wynntils/Wynntils/blob/HEAD/docs/ENCODING_STANDARD.md)。
+官方文档只定义了 v4（版本字节 `0x03`）；本工具接受版本字节 `0x00`–`0x03`，并按 v4 的坐骑块布局解析：
 
 | 块 | id | 说明 |
 |----|----|------|
@@ -45,6 +46,17 @@ WynnCraft 坐骑属性规划小工具：根据当前坐骑的 `Level / Limit / M
 | End | `0xFF` | 结束 |
 
 坐骑的 **Jump Height**（非 Wyvern）会映射到规划表的 **Altitude** 一栏。
+
+### 校验策略
+
+解析时按官方 Mount Checks 处理，分两类：
+
+- **拒绝导入**（数据不可能由正常游戏产生）：物品类型不是坐骑、缺必需块、属性数量/集合不符、
+  数值越界（属性 `0-10000`、潜力 `0-80000`）、`current > cap > max`、颜色出现在该坐骑不允许的槽位。
+- **仅提示、仍导入**（不影响规划计算）：潜力与属性上限之和不一致、最大值为游戏内估算值、
+  颜色 id 不在内置颜色表里（按规范视为 unknown）。
+
+颜色表是内置的静态副本；Wynntils 新增颜色时会被当作 unknown 处理并给出提示，不会阻塞导入。
 
 ## 测试
 

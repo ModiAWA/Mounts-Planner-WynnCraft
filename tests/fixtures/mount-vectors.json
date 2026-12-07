@@ -1155,15 +1155,14 @@
    "utf16": "hello this is not a mount code",
    "base64": "",
    "expectedError": "\u65e0\u6cd5\u8bc6\u522b"
-  }
- ],
- "warningVectors": [
+  },
   {
    "id": "horse-illegal-secondary-colour",
-   "note": "Bay is horse:primary only but used as secondary -> warning",
+   "note": "Bay is horse:primary only but used as secondary -> must be rejected",
    "utf16": "\udb80\udc03\udb80\udd05\udb84\udc00\udb84\udde8\udb81\udf12\udb80\udd02\udb84\udf3c\udb99\udc14\udb82\udc00\udb86\udc28\udb80\udd10\udb87\udc02\udb81\ude0c\udb81\udc3c\udb96\ude05\udb85\udc24\udb81\ude32\udb94\udc07\udb82\ude12\udb82\udc1e\udb8b\udc15\udb80\udc08\udb80\udc44\udb80\udd38\udb80\ude20\udb81\udc9c\udb80\udd05\udb8f\udc06\udba1\udc01\udb81\udf24\udb82\udc50\udbff\udfee",
    "base64": "AAMBBRAAEegHEgECEzxkFAgAGCgBEBwCBgwEPFoFFCQGMlAHChIIHiwVAAgARAE4AiAEnAEFPAaEAQckCFD/",
-   "expectWarning": "\u4e0d\u652f\u6301"
+   "expectedError": "\u989c\u8272\u69fd\u4f4d\u4e0d\u5408\u6cd5"
   }
- ]
+ ],
+ "warningVectors": []
 }

@@ -2,9 +2,10 @@
 /**
  * Tests for mount-codec.js against independently generated vectors.
  *
- * Vectors come from /tmp/ref-vectors.json, produced by a separate Python
- * encoder written directly from the Wynntils encoding standard. Agreement
- * between two independent implementations is the point of this test.
+ * Vectors come from tests/fixtures/mount-vectors.json, produced by
+ * tests/fixtures/generate-vectors.py — a separate Python encoder written
+ * directly from the Wynntils encoding standard, sharing no code with the
+ * decoder under test. Agreement between the two is the point of this test.
  *
  * Run: node tests/codec.test.js
  */
@@ -221,19 +222,34 @@ test("potential is consistent with the sum of max stats", () => {
   }
 });
 
-for (const vec of warningVectors) {
-  test(`warn for ${vec.id} (${vec.note})`, () => {
-    const result = MountCodec.decodeMountShareString(vec.utf16);
-    assert.ok(result.warnings.length > 0, "expected at least one warning");
-    const matched = result.warnings.some((w) => w.includes(vec.expectWarning));
-    assert.ok(
-      matched,
-      `expected a warning containing "${vec.expectWarning}", got: ${result.warnings.join("; ")}`
-    );
-    // A colour problem must not block the import.
-    assert.strictEqual(result.rows.length, 8, "rows must still be produced");
-  });
-}
+test("illegal colour slot is rejected per official Mount Checks", () => {
+  const vec = invalidVectors.find((v) => v.id === "horse-illegal-secondary-colour");
+  assert.ok(vec, "illegal-colour vector missing");
+  assert.throws(
+    () => MountCodec.decodeMountShareString(vec.utf16),
+    (err) => {
+      assert.ok(err instanceof MountCodec.MountCodecError);
+      assert.match(err.message, /颜色槽位不合法/);
+      return true;
+    }
+  );
+});
+
+test("unknown colour id is tolerated with a warning (spec treats it as unknown)", () => {
+  // 取合法 horse 向量，把颜色块的主色改成不存在的 id 99
+  const vec = vectors.find((v) => v.id === "horse-basic");
+  const raw = vec.rawBytes.slice();
+  const idx = raw.indexOf(0x12);
+  assert.ok(idx > 0, "colour block not found");
+  raw[idx + 1] = 99;
+
+  const result = MountCodec.decodeMountShareString(MountCodec.bytesToChatString(raw));
+  assert.strictEqual(result.rows.length, 8, "unknown colour must not block import");
+  assert.ok(
+    result.warnings.some((w) => /未知的主色/.test(w)),
+    `expected an unknown-colour warning, got: ${result.warnings.join("; ")}`
+  );
+});
 
 test("input may have surrounding whitespace and extra chat text", () => {
   const vec = vectors.find((v) => v.id === "horse-basic");

@@ -722,6 +722,7 @@ function initNeedPage() {
   /** 渲染解码出的坐骑摘要 */
   function renderMountPreview(decoded) {
     const mount = decoded.mount;
+    const hasWarnings = Array.isArray(decoded.warnings) && decoded.warnings.length > 0;
     const colorLabel = (color) => {
       if (!color || color.id === 0) return "未知";
       return escapeHtml(color.name || `#${color.id}`);
@@ -735,7 +736,7 @@ function initNeedPage() {
     ];
 
     mountPreview.innerHTML = `
-      <div class="preview-head">解析成功</div>
+      <div class="preview-head">${hasWarnings ? "解析成功（有提示）" : "解析成功"}</div>
       <div class="preview-chips">
         ${chips.map((chip) => `<span class="preview-chip">${chip}</span>`).join("")}
       </div>
@@ -749,6 +750,11 @@ function initNeedPage() {
   }
 
   /** 把解码结果写回 8 行属性表 */
+  /** 隐藏计算结果卡片，避免导入/重置后仍显示上一次的结果 */
+  function hideResultCard() {
+    resultCard.hidden = true;
+  }
+
   function applyDecodedMount(decoded) {
     decoded.rows.forEach((row, idx) => {
       rowInputs[idx].level.value = String(row.level);
@@ -757,6 +763,8 @@ function initNeedPage() {
     });
     saveFormToStorage();
     syncModeHint(true);
+    // 属性已整体替换，旧的计算结果不再对应当前数据
+    hideResultCard();
   }
 
   function handleMountImport() {
@@ -798,6 +806,15 @@ function initNeedPage() {
     mountCodeInput.value = "";
     mountPreview.hidden = true;
     setImportStatus("");
+    // 「清空」的含义是撤销导入：把属性表恢复默认值，并隐藏旧结果
+    rowInputs.forEach((item) => {
+      item.level.value = "1";
+      item.limit.value = "10";
+      item.max.value = "30";
+    });
+    saveFormToStorage();
+    syncModeHint(true);
+    hideResultCard();
     mountCodeInput.focus();
   });
 
@@ -825,6 +842,12 @@ function initNeedPage() {
       e.preventDefault();
       handleMountImport();
     }
+  });
+
+  // 手动编辑时清除过期的预览与提示，避免把上一次的解析结果当成本次内容
+  mountCodeInput.addEventListener("input", () => {
+    if (!mountPreview.hidden) mountPreview.hidden = true;
+    if (!importStatus.hidden) setImportStatus("");
   });
 
   /** 从 pickedMaterials 更新 pickStatus 摘要 */
@@ -1073,6 +1096,36 @@ function initNeedPage() {
   loadPickedMaterialsFromStorage();
 
   solveBtn.addEventListener("click", () => {
+    if (solveBtn.disabled) return;
+
+    // 求解是同步 DFS，可能耗时数秒，期间页面无法响应。
+    // 先把「计算中…」渲染出去（等一帧），再开始阻塞计算，避免用户以为按钮没反应。
+    const restoreBtn = showSolvingState();
+    const run = () => {
+      try {
+        solveCurrentInput();
+      } finally {
+        restoreBtn();
+      }
+    };
+
+    // 双重 setTimeout：让浏览器先完成一次样式/布局与绘制，再进入同步计算。
+    // 单用 requestAnimationFrame 在后台标签页或无渲染帧的环境里可能被节流甚至不触发。
+    setTimeout(() => setTimeout(run, 0), 0);
+  });
+
+  /** 显示「计算中」状态，返回恢复函数 */
+  function showSolvingState() {
+    const label = solveBtn.textContent;
+    solveBtn.disabled = true;
+    solveBtn.textContent = "计算中…";
+    return () => {
+      solveBtn.disabled = false;
+      solveBtn.textContent = label;
+    };
+  }
+
+  function solveCurrentInput() {
     const rows = collectRows();
     const check = validateRows(rows);
     if (!check.ok) {
@@ -1294,7 +1347,7 @@ function initNeedPage() {
           `已展示当前找到的最优解：${result.bestCount} 个素材（实际最少可能更少）。`
       );
     }
-  });
+  }
 
   // 初始化材料等级下拉与模式可见性
   syncModeVisibility();
