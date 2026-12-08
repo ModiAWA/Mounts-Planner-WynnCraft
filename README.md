@@ -77,7 +77,8 @@ python3 tests/fixtures/generate-vectors.py   # 重新生成 mount-vectors.json
 
 分享链接格式已在 `v2-` 前缀处变更：**新版链接需要新版页面才能打开**。
 旧版页面（浏览器缓存的 `app.js`）遇到新链接不会崩溃，但会把 `v2-…` 当成旧格式解析，
-得到错误的数值。发版时建议给 `app.js` 的引用加上版本查询串（如 `app.js?v=3`）以避免旧缓存。
+得到错误的数值。因此 `index.html` 里的 `styles.css` 与三个脚本都带版本查询串
+（当前为 `?v=4`）；**改动这些静态资源后需要同步提升该版本号**，否则用户可能继续使用旧缓存。
 
 另外，`share-link.js` 是新增文件，必须一并提交，否则带 hash 打开页面会因
 `ShareLink is not defined` 而初始化中断。

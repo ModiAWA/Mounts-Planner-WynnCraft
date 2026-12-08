@@ -248,9 +248,15 @@ function formatMinutes(totalMinutes) {
   return `${h} 小时 ${m} 分钟`;
 }
 
-function estimateFeedingTime(limits, selectedLevel, bestChoice) {
-  const matrix = MATERIAL_LEVEL_DATA[selectedLevel];
-  if (!matrix) {
+/**
+ * 估算喂养时间。
+ * @param {number[]} limits 当前各项 Limit
+ * @param {number[][]|null} matrix 材料矩阵（单一等级用 MATERIAL_LEVEL_DATA[lv]，pick 模式用 customMatrix）
+ * @param {number[]} bestChoice 每种材料的数量
+ * @returns {number|null} 分钟数；matrix 无效时返回 null
+ */
+function estimateFeedingTime(limits, matrix, bestChoice) {
+  if (!matrix || !Array.isArray(matrix) || matrix.length < bestChoice.length) {
     return null;
   }
 
@@ -569,15 +575,13 @@ function initNeedPage() {
     selectAllCheck.indeterminate = checked.length > 0 && checked.length < allCbs.length;
   }
 
-  /** 从 DOM 同步 pickedMaterials */
-  function syncPickedMaterials() {
-    pickedMaterials.clear();
-    materialTbody.querySelectorAll(".cell-check:checked").forEach((cb) => {
-      pickedMaterials.add(`${cb.dataset.level}-${cb.dataset.idx}`);
-    });
-    // 同步行选中状态和行复选框
+  /**
+   * 只同步弹窗内的 DOM 勾选态（行复选框、行高亮、全选框），
+   * 不修改 pickedMaterials —— 弹窗内的勾选是「草稿态」，
+   * 只有点「确认」时才提交，点「取消」时自然丢弃。
+   */
+  function syncModalCheckState() {
     materialTbody.querySelectorAll("tr").forEach((tr) => {
-      const lv = tr.dataset.level;
       const cellCbs = tr.querySelectorAll(".cell-check");
       const rowCb = tr.querySelector(".row-check");
       const rowAll = Array.from(cellCbs).every(cb => cb.checked);
@@ -587,13 +591,22 @@ function initNeedPage() {
     syncSelectAll();
   }
 
-  // 全选
+  /** 提交弹窗内的勾选态到 pickedMaterials（仅「确认」时调用） */
+  function commitModalSelection() {
+    pickedMaterials.clear();
+    materialTbody.querySelectorAll(".cell-check:checked").forEach((cb) => {
+      pickedMaterials.add(`${cb.dataset.level}-${cb.dataset.idx}`);
+    });
+    savePickedMaterialsToStorage();
+  }
+
+  // 全选（草稿态）
   selectAllCheck.addEventListener("change", () => {
     const checked = selectAllCheck.checked;
     materialTbody.querySelectorAll(".cell-check").forEach((cb) => {
       cb.checked = checked;
     });
-    syncPickedMaterials();
+    syncModalCheckState();
   });
 
   // 行复选框 → 勾选/取消该行所有材料
@@ -604,49 +617,44 @@ function initNeedPage() {
       tr.querySelectorAll(".cell-check").forEach((cb) => {
         cb.checked = checked;
       });
-      syncPickedMaterials();
+      syncModalCheckState();
     } else if (e.target.classList.contains("cell-check")) {
-      syncPickedMaterials();
+      syncModalCheckState();
     }
   });
 
   modalConfirmBtn.addEventListener("click", () => {
-    syncPickedMaterials();
-    if (pickedMaterials.size === 0) {
-      pickStatus.className = "hint";
-      pickStatus.textContent = "未选择任何材料";
-    } else {
-      // 统计每个材料类型中被勾选的等级数
-      const typeCounts = {};
-      pickedMaterials.forEach((key) => {
-        const idx = key.split("-")[1];
-        typeCounts[idx] = (typeCounts[idx] || 0) + 1;
-      });
-      const parts = Object.entries(typeCounts)
-        .sort((a, b) => Number(a[0]) - Number(b[0]))
-        .map(([idx, count]) =>
-          `<div class="mat-type-card"><span class="mat-card-label">${MATERIAL_TYPE_KEYS[idx]}</span><span class="mat-card-count">×${count}</span></div>`
-        );
-      pickStatus.className = "hint";
-      pickStatus.innerHTML = `<div class="pick-header">已选 <strong>${pickedMaterials.size}</strong> 项材料</div><div class="pick-grid">${parts.join("")}</div>`;
-    }
+    commitModalSelection();
+    updatePickSummary();
     materialModal.hidden = true;
   });
 
+  // 取消：草稿态未提交，pickedMaterials / 缓存 / 摘要都保持不变
   modalCancelBtn.addEventListener("click", () => {
     materialModal.hidden = true;
   });
 
+  // 清空：只清空弹窗内的草稿勾选，不落库
   modalClearBtn.addEventListener("click", () => {
-    pickedMaterials.clear();
-    // 清空后重新构建表格以反映清空状态
-    buildModalTable();
-    syncPickedMaterials();
+    materialTbody.querySelectorAll(".cell-check").forEach((cb) => {
+      cb.checked = false;
+    });
+    syncModalCheckState();
   });
 
   pickMaterialBtn.addEventListener("click", () => {
+    // 每次打开都按已提交的 pickedMaterials 重建表格，丢弃上次未确认的草稿
     buildModalTable();
+    syncModalCheckState();
     materialModal.hidden = false;
+  });
+
+  // 背景点击 / Escape 统一按「取消」关闭
+  materialModal.addEventListener("click", (e) => {
+    if (e.target === materialModal) materialModal.hidden = true;
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !materialModal.hidden) materialModal.hidden = true;
   });
 
   function syncModeHint(preferUsable) {
@@ -843,6 +851,26 @@ function initNeedPage() {
     if (!importStatus.hidden) setImportStatus("");
   });
 
+  /**
+   * 为每种材料类型挑出「已勾选且当前可用」的最高等级。
+   * pickedMaterials 的键格式为 "level-idx"（如 "10-0" 表示 Lv.10 的 Ingot）。
+   * @param {number[]} usableLevels 当前可用等级
+   * @returns {Record<number, number>} idx -> level
+   */
+  function getBestLevelForPickedTypes(usableLevels) {
+    const best = {};
+    pickedMaterials.forEach((key) => {
+      const [lvStr, idxStr] = key.split("-");
+      const lv = Number.parseInt(lvStr, 10);
+      const idx = Number.parseInt(idxStr, 10);
+      if (!usableLevels.includes(lv)) return;
+      if (!best[idx] || lv > best[idx]) {
+        best[idx] = lv;
+      }
+    });
+    return best;
+  }
+
   /** 从 pickedMaterials 更新 pickStatus 摘要 */
   function updatePickSummary() {
     if (pickedMaterials.size === 0) {
@@ -872,6 +900,9 @@ function initNeedPage() {
       item.max.value = "30";
     });
     saveFormToStorage();
+    // 与导入路径保持一致：同步「可用最高材料等级」提示，并隐藏已失效的计算结果
+    syncModeHint(true);
+    hideResultCard();
   });
 
   // ===== 复制链接按钮 =====
@@ -963,23 +994,6 @@ function initNeedPage() {
       }
     } catch (_) { /* ignore */ }
   }
-
-  // 拦截 pick 相关操作，保存到 storage
-  const origPickSet = pickedMaterials.add.bind(pickedMaterials);
-  pickedMaterials.add = function (val) {
-    origPickSet(val);
-    savePickedMaterialsToStorage();
-  };
-  const origPickDelete = pickedMaterials.delete.bind(pickedMaterials);
-  pickedMaterials.delete = function (val) {
-    origPickDelete(val);
-    savePickedMaterialsToStorage();
-  };
-  const origPickClear = pickedMaterials.clear.bind(pickedMaterials);
-  pickedMaterials.clear = function () {
-    origPickClear();
-    savePickedMaterialsToStorage();
-  };
 
   // ===== URL hash 压缩 / 解压 =====
   /**
@@ -1145,6 +1159,8 @@ function initNeedPage() {
 
     let selectedLevel = null;
     let result = null;
+    // 喂养时间估算用的材料矩阵：单等级模式取该等级矩阵，pick 模式取混合矩阵
+    let feedingMatrix = null;
     // 单次点击的所有求解共享同一预算，避免逐级重试把总时长放大
     const deadline = Date.now() + SOLVE_TIME_BUDGET_MS;
 
@@ -1155,7 +1171,8 @@ function initNeedPage() {
         return;
       }
       selectedLevel = manualLevel;
-      result = solveMinimumWithinBounds(minNeed, maxNeed, MATERIAL_LEVEL_DATA[selectedLevel], deadline);
+      feedingMatrix = MATERIAL_LEVEL_DATA[selectedLevel];
+      result = solveMinimumWithinBounds(minNeed, maxNeed, feedingMatrix, deadline);
     } else if (modeSelect.value === "pick") {
       if (pickedMaterials.size === 0) {
         alert("请先点击「选择材料」勾选可获取的材料。");
@@ -1163,20 +1180,20 @@ function initNeedPage() {
       }
 
       // 为每种材料类型选取最高可用等级
-      // pickedMaterials 格式: "level-idx"，例如 "10-0" 表示 Lv.10 的 Ingot
-      const bestLevelForType = {};
-      pickedMaterials.forEach((key) => {
-        const [lvStr, idxStr] = key.split("-");
-        const lv = Number.parseInt(lvStr, 10);
-        const idx = Number.parseInt(idxStr, 10);
-        if (!usableLevels.includes(lv)) return;
-        if (!bestLevelForType[idx] || lv > bestLevelForType[idx]) {
-          bestLevelForType[idx] = lv;
-        }
-      });
+      const bestLevelForType = getBestLevelForPickedTypes(usableLevels);
+
+      const typesPicked = Object.keys(bestLevelForType).map(Number);
+      // 勾选的材料等级全部高于当前可用等级时，bestLevelForType 会被过滤空，
+      // 若不在这里拦下，后面会误报「未勾选任何可提供点数增益的材料」
+      if (typesPicked.length === 0) {
+        alert(
+          "已勾选的材料等级均高于当前属性最高 Level，暂无可用材料。\n\n" +
+            "请提高任一属性的 Level，或改选更低等级的材料。"
+        );
+        return;
+      }
 
       // 检查是否有属性对应的所有材料类型均未被勾选
-      const typesPicked = Object.keys(bestLevelForType).map(Number);
       const missingAttrs = [];
       for (let j = 0; j < 8; j++) {
         // 属性 j 可由哪些材料类型提供？
@@ -1220,6 +1237,7 @@ function initNeedPage() {
         }
       }
 
+      feedingMatrix = customMatrix;
       result = solveMinimumWithinBounds(minNeed, maxNeed, customMatrix, deadline);
       if (result) {
         selectedLevel = null; // 混合等级，不显示单一等级
@@ -1228,9 +1246,11 @@ function initNeedPage() {
       const candidates = usableLevels.slice().sort((a, b) => b - a);
       for (let i = 0; i < candidates.length; i++) {
         const lv = candidates[i];
-        const candidateResult = solveMinimumWithinBounds(minNeed, maxNeed, MATERIAL_LEVEL_DATA[lv], deadline);
+        const candidateMatrix = MATERIAL_LEVEL_DATA[lv];
+        const candidateResult = solveMinimumWithinBounds(minNeed, maxNeed, candidateMatrix, deadline);
         if (candidateResult) {
           selectedLevel = lv;
+          feedingMatrix = candidateMatrix;
           result = candidateResult;
           break;
         }
@@ -1280,14 +1300,7 @@ function initNeedPage() {
     // 构建材料名称列表（pick 模式使用最佳等级的混合，否则使用单一等级）
     let materialNames;
     if (modeSelect.value === "pick") {
-      const bft = {};
-      pickedMaterials.forEach((key) => {
-        const [lvStr, idxStr] = key.split("-");
-        const lv = Number.parseInt(lvStr, 10);
-        const idx = Number.parseInt(idxStr, 10);
-        if (!usableLevels.includes(lv)) return;
-        if (!bft[idx] || lv > bft[idx]) bft[idx] = lv;
-      });
+      const bft = getBestLevelForPickedTypes(usableLevels);
       materialNames = [];
       for (let i = 0; i < 8; i++) {
         if (bft[i] !== undefined) {
@@ -1309,7 +1322,7 @@ function initNeedPage() {
       ? `${result.bestCount}（未证明最优）`
       : `${result.bestCount}`;
 
-    const timeEstimate = modeSelect.value === "pick" ? null : estimateFeedingTime(limits, selectedLevel, result.bestChoice);
+    const timeEstimate = estimateFeedingTime(limits, feedingMatrix, result.bestChoice);
     if (timeEstimate !== null) {
       timeEstimateEl.textContent = formatMinutes(timeEstimate);
     } else {
