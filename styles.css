@@ -615,6 +615,154 @@ button.secondary {
   line-height: 1.2;
 }
 
+/* ===== Kibble 配置 ===== */
+.kibble-config {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.kibble-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.kibble-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.kibble-sub {
+  margin: 0;
+  font-size: 12px;
+}
+
+.kibble-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.kibble-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.kibble-field em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.kibble-field input {
+  width: 72px;
+  flex: 0 0 72px;
+}
+
+.kibble-config .hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+#kibbleResultNote:empty {
+  display: none;
+}
+
+/* ===== 推荐喂养顺序 ===== */
+.feed-order-section {
+  margin-top: 16px;
+}
+
+.feed-order-section h4 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 0 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.feed-order-section h4 .hint {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.feed-order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feed-order-list li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(13, 124, 138, 0.04);
+  font-size: 13px;
+}
+
+.feed-step-no {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(13, 124, 138, 0.12);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.feed-step-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-step-meta {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .result-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .feed-order-list li {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .feed-step-meta {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
 /* 仅供屏幕阅读器使用的标签 */
 .visually-hidden {
   position: absolute;
