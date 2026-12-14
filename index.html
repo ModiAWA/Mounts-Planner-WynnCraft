@@ -7,7 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <div class="bg-orb orb-a"></div>
@@ -57,7 +58,7 @@
               <span class="result-stat-value" id="selectedMaterialLevel">-</span>
             </div>
             <div class="result-stat" id="timeCard">
-              <span class="result-stat-label">预计喂养时间</span>
+              <span class="result-stat-label" title="当前展示的这份最少素材方案内，按最优喂养顺序计算">该方案最短时间</span>
               <span class="result-stat-value" id="timeEstimate">-</span>
             </div>
           </div>
@@ -70,6 +71,14 @@
             </thead>
             <tbody id="usageBody"></tbody>
           </table>
+          <div class="feed-order-section">
+            <h4>
+              推荐喂养顺序
+              <span id="feedOrderNote" class="hint"></span>
+            </h4>
+            <ol id="feedOrderList" class="feed-order-list"></ol>
+          </div>
+          <p id="kibbleResultNote" class="hint"></p>
           <div class="overflow-section">
             <h4>溢出点数</h4>
             <div id="overflowGrid" class="overflow-grid"></div>
@@ -121,6 +130,28 @@
             <span id="pickStatus" class="hint" style="margin:0"></span>
           </div>
           <p id="modeHint" class="hint"></p>
+
+          <div class="kibble-config">
+            <div class="kibble-head">
+              <span class="kibble-title">Kibble（时间试炼奖励）</span>
+              <span class="hint kibble-sub">Hearty Kibble 每份全属性 +2/+4/+6（tooltip）；耗时 ×4/3（实测）</span>
+            </div>
+            <div class="kibble-grid">
+              <label class="kibble-field" for="kibble_0">
+                <span>Hearty Kibble</span>
+                <input id="kibble_0" type="number" min="0" max="20" step="1" value="0" inputmode="numeric" />
+              </label>
+              <label class="kibble-field" for="kibble_1">
+                <span>Hearty Kibble II <em>Lv.50</em></span>
+                <input id="kibble_1" type="number" min="0" max="20" step="1" value="0" inputmode="numeric" />
+              </label>
+              <label class="kibble-field" for="kibble_2">
+                <span>Hearty Kibble III <em>Lv.100</em></span>
+                <input id="kibble_2" type="number" min="0" max="20" step="1" value="0" inputmode="numeric" />
+              </label>
+            </div>
+            <p id="kibbleHint" class="hint"></p>
+          </div>
         </section>
       </div>
     </div>
@@ -158,8 +189,9 @@
     </div>
   </div>
 
-  <script src="share-link.js?v=4"></script>
-  <script src="mount-codec.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="share-link.js?v=6"></script>
+  <script src="mount-codec.js?v=6"></script>
+  <script src="feeding-time.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

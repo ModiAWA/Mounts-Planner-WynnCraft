@@ -1,6 +1,7 @@
 # Mount Planner (WynnCraft)
 
-WynnCraft 坐骑属性规划小工具：根据当前坐骑的 `Level / Limit / Max` 计算升满所需的最少素材。
+WynnCraft 坐骑属性规划小工具：根据当前坐骑的 `Level / Limit / Max` 计算升满所需的最少素材，
+并给出该方案下「最短喂养时间」与推荐喂养顺序。
 
 ## 使用
 
@@ -8,7 +9,8 @@ WynnCraft 坐骑属性规划小工具：根据当前坐骑的 `Level / Limit / M
 
 1. 在左侧属性表填写 8 项属性的 **Level / Limit / Max**；
 2. 也可以直接在右侧「**Wynntils 坐骑导入**」框中粘贴 Wynntils 分享的坐骑编码，自动填充整张表；
-3. 选择材料模式后点击「计算最少素材」。
+3. 选择材料模式后点击「计算最少素材」；
+4. 如果持有时间试炼奖励的 Kibble，可在右侧「Kibble」中填写数量，规划器会在能减少喂养次数时采用。
 
 支持用「复制链接」把当前配置生成分享链接：8 行 × 3 字段编码为带 `v2-` 前缀的
 96 个十六进制字符（共 99 字符）写入 URL hash，单个数值可表示 `0-65535`。
@@ -22,6 +24,61 @@ WynnCraft 坐骑属性规划小工具：根据当前坐骑的 `Level / Limit / M
 「计算最少素材」设有 12 秒的时间预算：极少见的数值组合（例如 Max 与 Limit 差值很大）
 会让搜索空间爆炸。超时时如果已经找到可行解，会展示该解并标注「未证明最优」；
 连可行解都没找到才提示计算超时。这样正常配置不受影响，病态输入也不会让页面卡死。
+如果本次有 Kibble，会从总预算中给含 Kibble 的第二轮至少预留约 2 秒；第二轮超时同样会
+把结果标成「未证明最优」，不会误报 Kibble 没有改善。
+
+## 最短喂养时间与顺序
+
+喂养耗时由「当前平均 Limit」决定：`ceil(8 项 Limit 之和 / 8)` 查时间表
+（平均 Limit 20 时 6 小时封顶）。每喂一次，材料点数会加到各项 Limit，
+但**单项 Limit 不会超过该项 Max**；超出部分不再抬高平均 Limit。
+
+因此同一个素材方案换一个喂养顺序，总耗时可能不同：
+
+- 平均 Limit 较低时，优先喂增益小、或会让平均 Limit 升得慢的材料；
+- Kibble 的耗时是普通材料的 4/3（平均 Limit 20 时 8 小时，低于 20 时同样 ×4/3），
+  排在高耗时阶段会明显更贵；
+- 平均 Limit 一旦达到 20，之后每次喂养都是 6 小时（Kibble 8 小时），剩余顺序不再影响总时间。
+
+结果页会给出逐步的「当前平均 Limit + 本次耗时」。该时间是**对页面展示的这份最少素材方案**
+按最优顺序计算的结果，不是重新搜索“用更多低阶材料换更短时间”的全局时间最优方案。
+
+### Kibble（2.2.5 时间试炼奖励）
+
+只有 Hearty Kibble 系列会提升 Limit：
+
+| 物品 | 每次 Limit | 耗时 | 解锁条件 | 其它 |
+|------|------------|------|----------|------|
+| Hearty Kibble | 全属性 +2 | 普通材料的 4/3（实测） | 最高 Level ≥ 0 | 能量 +80 |
+| Hearty Kibble II | 全属性 +4 | 普通材料的 4/3（实测） | 最高 Level ≥ 50 | 能量 +80 |
+| Hearty Kibble III | 全属性 +6 | 普通材料的 4/3（实测） | 最高 Level ≥ 100 | 能量 +80 |
+
+Hearty Kibble 的 tooltip 没有 Required Trait Level 行，按 0 处理。
+**+2/+4/+6、8 小时与 0/50/100 均已由游戏 tooltip 确认；4/3 耗时系数已实测确认。**
+
+每档最多填写 20 个。规划器会先算不含 Kibble 的最少素材方案，再算含 Kibble 的方案；
+只有 Kibble 能严格减少喂养次数时才采用。不做“全部等次数配方”的枚举：
+页面展示的是其中一个最少素材方案，喂养时间是该方案内的最优顺序，不保证在所有
+同等素材数的配方里时间最短。
+
+「复制链接」只编码 8 行 `Level / Limit / Max`，不包含 Kibble 数量（Kibble 是对应坐骑的消耗品，
+按本地缓存保存）。
+
+其它 Kibble 不提升 Limit，因此未纳入计算。按游戏内 tooltip（2026-12）：
+
+- **Golden Blend**：Eating Time 1 day，Required Trait Level 100，All Traits Max +1；
+- **Nosweat Nuggets**：Eating Time 6 hours，Required Trait Level 10，All Traits Level +3；
+- **Sugarcrunch Kibble**：Eating Time 3 minutes，无 Required 行（按 0），无属性增益，Energy Bar +40；
+- **Sugarcrunch Kibble II**：Eating Time 3 minutes，Required Trait Level 100，无属性增益，Energy Bar +100。
+
+WynnMounts 1.3.0 对 Golden Blend / Nosweat Nuggets / Sugarcrunch 的旧字段与游戏 tooltip
+不一致，以上均按游戏 tooltip 校正。
+
+数据来源：基础时间表来自 Wynncraft Wiki 的 Mounts / Feeding Time 表；Hearty 的 +2/+4/+6、
+8 小时与 0/50/100 已由游戏 tooltip 确认；低于平均 Limit 20 的 4/3 系数已由游戏内实测确认；
+Golden Blend / Nosweat Nuggets / Sugarcrunch 的说明按游戏 tooltip 校正。
+由于低平均 Limit 时普通材料时间是 5/15/30 分钟，×4/3 后会出现 6 分 40 秒这类零头，
+结果按秒精确显示。
 
 ## Wynntils 坐骑导入
 
@@ -63,6 +120,7 @@ WynnCraft 坐骑属性规划小工具：根据当前坐骑的 `Level / Limit / M
 ```bash
 node tests/codec.test.js        # Wynntils 坐骑编码解码
 node tests/share-link.test.js   # 分享链接编解码（含旧格式兼容）
+node tests/feeding-time.test.js # 喂养时间表、Max 截断、顺序最优性（含穷举对拍）
 ```
 
 测试向量由 `tests/fixtures/generate-vectors.py` 独立生成（直接依据 Wynntils 规范实现，与被测 JS 解码器互不共享代码），因此两边的结果一致具有交叉验证意义：
@@ -77,11 +135,11 @@ python3 tests/fixtures/generate-vectors.py   # 重新生成 mount-vectors.json
 
 分享链接格式已在 `v2-` 前缀处变更：**新版链接需要新版页面才能打开**。
 旧版页面（浏览器缓存的 `app.js`）遇到新链接不会崩溃，但会把 `v2-…` 当成旧格式解析，
-得到错误的数值。因此 `index.html` 里的 `styles.css` 与三个脚本都带版本查询串
-（当前为 `?v=4`）；**改动这些静态资源后需要同步提升该版本号**，否则用户可能继续使用旧缓存。
+得到错误的数值。因此 `index.html` 里的 `styles.css` 与四个脚本都带版本查询串
+（当前为 `?v=6`）；**改动这些静态资源后需要同步提升该版本号**，否则用户可能继续使用旧缓存。
 
-另外，`share-link.js` 是新增文件，必须一并提交，否则带 hash 打开页面会因
-`ShareLink is not defined` 而初始化中断。
+另外，`share-link.js` 与 `feeding-time.js` 是新增文件，必须一并提交：缺少前者会让带 hash
+打开页面因 `ShareLink is not defined` 而初始化中断，缺少后者则时间/顺序显示为「无」。
 
 ## 历史
 

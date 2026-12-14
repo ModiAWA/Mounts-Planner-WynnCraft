@@ -37,6 +37,33 @@ const MATERIAL_REAL_NAMES_BY_LEVEL = {
   115: ["Cinnabar Ingot", "Cinnabar Gem", "Redwood Plank", "Redwood Paper", "Heather String", "Heather Grains", "Mahseer Oil", "Mahseer Meat"]
 };
 
+/**
+ * Kibble（2.2.5 时间试炼奖励）里真正影响 Limit 的一类。
+ *
+ * 游戏内 tooltip 已确认（2026-12 截图）：
+ *   - Hearty Kibble:      8h Eating Time，All Traits Limit +2，Energy Bar +80，无 Required 行（按 0）
+ *   - Hearty Kibble II:   8h，Required Trait Level 50，Limit +4，Energy Bar +80
+ *   - Hearty Kibble III:  8h，Required Trait Level 100，Limit +6，Energy Bar +80
+ * 喂养耗时是普通材料的 4/3（平均 Limit 20 时普通材料 6 小时，Kibble 8 小时；
+ * 平均 Limit 更低时同样按 4/3 放大），4/3 系数已由游戏内实测确认。
+ *
+ * 其它 Kibble 不提升 Limit，因此不参与本工具的最少素材/最短时间计算。
+ * 游戏内 tooltip：
+ *   - Golden Blend: 1 day, Required Trait Level 100, All Traits Max +1
+ *   - Nosweat Nuggets: 6 hours, Required Trait Level 10, All Traits Level +3
+ *   - Sugarcrunch Kibble: 3 min, Energy Bar +40, 无属性增益
+ *   - Sugarcrunch Kibble II: 3 min, Required Trait Level 100, Energy Bar +100, 无属性增益
+ * WynnMounts 1.3.0 的其它 Kibble 字段与游戏 tooltip 有偏差，以上按 tooltip 校正。
+ */
+const KIBBLE_DEFS = [
+  { key: "hearty1", name: "Hearty Kibble", gain: 2, requiredLevel: 0, timeNum: 4, timeDen: 3 },
+  { key: "hearty2", name: "Hearty Kibble II", gain: 4, requiredLevel: 50, timeNum: 4, timeDen: 3 },
+  { key: "hearty3", name: "Hearty Kibble III", gain: 6, requiredLevel: 100, timeNum: 4, timeDen: 3 }
+];
+
+/** Kibble 每种最多可填的数量（与普通材料单行上限一致，便于求解器复用同一套边界） */
+const MAX_KIBBLE_PER_TYPE = 20;
+
 const MATERIAL_LEVEL_DATA = {
   1: [
     [0, 0, 0, 4, 0, 8, 0, 0],
@@ -186,6 +213,9 @@ const MATERIAL_LEVELS = Object.keys(MATERIAL_LEVEL_DATA)
 
 const MAX_PER_MATERIAL = 20;
 
+/** 求解器逐行数量上限的统一安全边界（基础材料与 Kibble 当前都为 20） */
+const MAX_ROW_CAP = Math.max(MAX_PER_MATERIAL, MAX_KIBBLE_PER_TYPE);
+
 /**
  * 单次「计算最少素材」的总时间预算（毫秒）。
  * 求解是无界 DFS：某些数值组合（例如从分享链接收到的 limit/max 差值很大）
@@ -198,6 +228,13 @@ const MAX_PER_MATERIAL = 20;
  * 超时时会返回已经找到的可行解（best-so-far），而不是什么都不给。
  */
 const SOLVE_TIME_BUDGET_MS = 12000;
+
+/**
+ * 存在 Kibble 时给第二轮（含 Kibble）求解预留的预算。
+ * 第一轮（不含 Kibble）最多用 10 秒；第二轮至少拿 2 秒，
+ * 避免第一轮把共享 deadline 耗尽后，Kibble 连一次 DFS 都跑不了。
+ */
+const KIBBLE_SOLVE_RESERVE_MS = 2000;
 
 function parseNonNegativeInt(value, fallback = 0) {
   const n = Number.parseInt(value, 10);
@@ -223,66 +260,27 @@ function getMaterialNamesForLevel(level) {
   return MATERIAL_BASE_NAMES.map((name) => `L${level} ${name}`);
 }
 
-function feedingMinutesForAverageLimit(avgLimit) {
-  if (avgLimit >= 20) return 360;
-  if (avgLimit >= 19) return 300;
-  if (avgLimit >= 18) return 240;
-  if (avgLimit >= 17) return 180;
-  if (avgLimit >= 16) return 120;
-  if (avgLimit >= 15) return 60;
-  if (avgLimit >= 14) return 30;
-  if (avgLimit >= 13) return 15;
-  if (avgLimit >= 12) return 5;
-  return 1;
-}
-
-function formatMinutes(totalMinutes) {
-  if (totalMinutes < 60) {
-    return `${totalMinutes} 分钟`;
-  }
-  const h = Math.floor(totalMinutes / 60);
-  const m = totalMinutes % 60;
-  if (!m) {
-    return `${h} 小时`;
-  }
-  return `${h} 小时 ${m} 分钟`;
-}
-
 /**
- * 估算喂养时间。
- * @param {number[]} limits 当前各项 Limit
- * @param {number[][]|null} matrix 材料矩阵（单一等级用 MATERIAL_LEVEL_DATA[lv]，pick 模式用 customMatrix）
- * @param {number[]} bestChoice 每种材料的数量
- * @returns {number|null} 分钟数；matrix 无效时返回 null
+ * 把求解结果展开成 FeedingTime.solve 需要的「逐份材料」清单。
+ * @param {number[][]} matrix 材料矩阵（含 Kibble 行）
+ * @param {number[]} bestChoice 每行材料的数量
+ * @param {Array<{name:string,timeNum?:number,timeDen?:number}>} meta 每行的名称与时间倍率
+ * @returns {Array<{name:string,gain:number[],timeNum:number,timeDen:number}>}
  */
-function estimateFeedingTime(limits, matrix, bestChoice) {
-  if (!matrix || !Array.isArray(matrix) || matrix.length < bestChoice.length) {
-    return null;
-  }
-
-  const pointAdds = [];
+function buildFeedingItems(matrix, bestChoice, meta) {
+  const items = [];
   for (let i = 0; i < bestChoice.length; i++) {
     const count = bestChoice[i];
-    const rowTotal = matrix[i].reduce((sum, v) => sum + v, 0);
     for (let k = 0; k < count; k++) {
-      pointAdds.push(rowTotal);
+      items.push({
+        name: meta[i].name,
+        gain: matrix[i],
+        timeNum: meta[i].timeNum || 1,
+        timeDen: meta[i].timeDen || 1
+      });
     }
   }
-
-  const startTotal = limits.reduce((sum, v) => sum + v, 0);
-
-  function simulate(order) {
-    let total = startTotal;
-    let minutes = 0;
-    for (let i = 0; i < order.length; i++) {
-      const avgLimit = Math.ceil(total / 8);
-      minutes += feedingMinutesForAverageLimit(avgLimit);
-      total += order[i];
-    }
-    return minutes;
-  }
-
-  return simulate(pointAdds.slice().sort((a, b) => a - b));
+  return items;
 }
 
 /**
@@ -290,14 +288,23 @@ function estimateFeedingTime(limits, matrix, bestChoice) {
  * @param {number[]} maxNeed 每个属性允许的上限（通常为 Infinity）
  * @param {number[][]} matrix 材料矩阵
  * @param {number} [deadline] Date.now() 时间戳；超过后中止搜索
+ * @param {number[]} [rowCaps] 每行材料的数量上限；缺省为 MAX_PER_MATERIAL
  * @returns {{bestCount:number,bestChoice:number[],finalAdd:number[],timedOut?:true}|{timedOut:true}|null}
  *   null              = 搜索完成但无解
  *   {timedOut:true}   = 预算耗尽且连可行解都没找到
  *   带 timedOut:true  的方案 = 预算耗尽但已有可行解（未必最优）
  */
-function solveMinimumWithinBounds(minNeed, maxNeed, matrix, deadline) {
+function solveMinimumWithinBounds(minNeed, maxNeed, matrix, deadline, rowCaps) {
   const materialCount = matrix.length;
   const attrCount = minNeed.length;
+  const caps = Array(materialCount).fill(MAX_PER_MATERIAL);
+  if (rowCaps) {
+    for (let i = 0; i < materialCount; i++) {
+      if (Number.isFinite(rowCaps[i]) && rowCaps[i] >= 0) {
+        caps[i] = Math.min(MAX_ROW_CAP, Math.trunc(rowCaps[i]));
+      }
+    }
+  }
   let bestCount = Number.POSITIVE_INFINITY;
   let bestChoice = Array(materialCount).fill(0);
   const curChoice = Array(materialCount).fill(0);
@@ -308,7 +315,7 @@ function solveMinimumWithinBounds(minNeed, maxNeed, matrix, deadline) {
     for (let j = 0; j < attrCount; j++) {
       let maxAdd = 0;
       for (let i = idx; i < materialCount; i++) {
-        maxAdd += MAX_PER_MATERIAL * matrix[i][j];
+        maxAdd += (caps[i] || 0) * matrix[i][j];
       }
       if (curAttr[j] + maxAdd < minNeed[j]) {
         return false;
@@ -355,7 +362,7 @@ function solveMinimumWithinBounds(minNeed, maxNeed, matrix, deadline) {
       return;
     }
 
-    for (let num = 0; num <= MAX_PER_MATERIAL; num++) {
+    for (let num = 0; num <= caps[idx]; num++) {
       curChoice[idx] = num;
       const nextAttr = curAttr.slice();
       for (let j = 0; j < attrCount; j++) {
@@ -416,6 +423,11 @@ function initNeedPage() {
   const selectedLevelEl = document.getElementById("selectedMaterialLevel");
   const timeEstimateEl = document.getElementById("timeEstimate");
   const modeHint = document.getElementById("modeHint");
+  const feedOrderList = document.getElementById("feedOrderList");
+  const feedOrderNote = document.getElementById("feedOrderNote");
+  const kibbleResultNote = document.getElementById("kibbleResultNote");
+  const kibbleInputs = KIBBLE_DEFS.map((_, idx) => document.getElementById(`kibble_${idx}`));
+  const kibbleHint = document.getElementById("kibbleHint");
 
   const solveBtn = document.getElementById("solveBtn");
   const resetBtn = document.getElementById("resetBtn");
@@ -478,6 +490,87 @@ function initNeedPage() {
       limit: parseFormInt(item.limit.value, 10),
       max: parseFormInt(item.max.value, 30)
     }));
+  }
+
+  /** 读取用户填写的 Kibble 数量（0-20） */
+  function readKibbleCounts() {
+    return kibbleInputs.map((input) => {
+      if (!input) return 0;
+      const n = parseFormInt(input.value, 0);
+      return Math.min(MAX_KIBBLE_PER_TYPE, n);
+    });
+  }
+
+  /**
+   * 生成本次可用的 Kibble 矩阵行。
+   * 需求等级按「当前 8 项 Level 的最高值」判断，与材料等级规则一致。
+   * @param {number[]} levels 当前各项 Level
+   * @param {number[]} counts 用户填写的各档数量
+   * @returns {{rows:number[][],meta:Array, caps:number[]}}
+   */
+  function buildKibbleRows(levels, counts) {
+    const maxLevel = Math.max(...levels);
+    const rows = [];
+    const meta = [];
+    const caps = [];
+
+    KIBBLE_DEFS.forEach((def, idx) => {
+      const count = counts[idx] || 0;
+      if (count <= 0) return;
+      if (maxLevel < def.requiredLevel) return;
+      rows.push(Array(8).fill(def.gain));
+      meta.push({
+        name: def.name,
+        timeNum: def.timeNum,
+        timeDen: def.timeDen
+      });
+      caps.push(Math.min(count, MAX_KIBBLE_PER_TYPE));
+    });
+
+    return { rows, meta, caps };
+  }
+
+  function saveKibbleToStorage() {
+    try {
+      localStorage.setItem("mount_kibble_counts", JSON.stringify(readKibbleCounts()));
+    } catch (_) { /* ignore quota errors */ }
+  }
+
+  function loadKibbleFromStorage() {
+    try {
+      const raw = localStorage.getItem("mount_kibble_counts");
+      if (!raw) return;
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return;
+      kibbleInputs.forEach((input, idx) => {
+        if (!input) return;
+        const n = Number(arr[idx]);
+        if (Number.isFinite(n) && n >= 0) {
+          input.value = String(Math.min(MAX_KIBBLE_PER_TYPE, Math.trunc(n)));
+        }
+      });
+    } catch (_) { /* ignore */ }
+  }
+
+  /** 顶部 Kibble 说明：填 0 不使用；等级不够时明确提示被忽略 */
+  function updateKibbleHint() {
+    if (!kibbleHint) return;
+    const maxLevel = Math.max(...collectRows().map((row) => row.level));
+    const counts = readKibbleCounts();
+    const blocked = KIBBLE_DEFS
+      .map((def, idx) => ({ def, count: counts[idx] }))
+      .filter((item) => item.count > 0 && maxLevel < item.def.requiredLevel)
+      .map((item) => `${item.def.name}（需最高 Level ≥ ${item.def.requiredLevel}）`);
+
+    if (blocked.length) {
+      kibbleHint.textContent =
+        `当前最高 Level 为 ${maxLevel}，以下 Kibble 本次不会使用：${blocked.join("、")}。`;
+    } else {
+      kibbleHint.textContent =
+        "填 0 表示不使用；只有能减少喂养次数时才会采用 Kibble（不做等次数全候选枚举）。" +
+        "Hearty 的 +2/+4/+6、8h 与门槛已由游戏 tooltip 确认，4/3 为实测。" +
+        "其它 Kibble（Sugarcrunch / Golden Blend / Nosweat Nuggets）不提升 Limit，未纳入计算。";
+    }
   }
 
   function renderManualLevelOptions(preferUsable) {
@@ -670,6 +763,7 @@ function initNeedPage() {
     const isManual = modeSelect.value === "manual";
     manualLevelSelect.disabled = !isManual;
     renderManualLevelOptions(Boolean(preferUsable && isManual));
+    updateKibbleHint();
   }
 
   // --- 事件绑定 ---
@@ -686,6 +780,15 @@ function initNeedPage() {
   });
   rowInputs.forEach((item) => {
     item.level.addEventListener("input", () => syncModeHint(false));
+  });
+  kibbleInputs.forEach((input) => {
+    if (!input) return;
+    const onChange = () => {
+      saveKibbleToStorage();
+      updateKibbleHint();
+    };
+    input.addEventListener("input", onChange);
+    input.addEventListener("change", onChange);
   });
 
   // ===== Toast 提示 =====
@@ -1101,6 +1204,8 @@ function initNeedPage() {
     }
   }
   loadPickedMaterialsFromStorage();
+  loadKibbleFromStorage();
+  updateKibbleHint();
 
   solveBtn.addEventListener("click", () => {
     if (solveBtn.disabled) return;
@@ -1139,6 +1244,8 @@ function initNeedPage() {
   }
 
   function solveCurrentInput() {
+    // 每次求解先隐藏上一次结果；校验失败/无解时不会留下过期方案
+    resultCard.hidden = true;
     const rows = collectRows();
     const check = validateRows(rows);
     if (!check.ok) {
@@ -1151,30 +1258,120 @@ function initNeedPage() {
     const minNeed = rows.map((r) => r.max - r.limit);
     const maxNeed = Array(8).fill(Number.POSITIVE_INFINITY);
 
+    // 本次可用的 Kibble：按当前最高 Level 过滤掉需求等级不够的档位
+    const kibble = buildKibbleRows(levels, readKibbleCounts());
     const usableLevels = getUsableLevels(levels);
-    if (!usableLevels.length) {
+    if (!usableLevels.length && !kibble.rows.length) {
       alert("没有可用材料等级，请提高至少一个属性的 Level。\n当前规则: 只能使用 <= 最高 Level 的材料。\n");
       return;
     }
 
     let selectedLevel = null;
     let result = null;
-    // 喂养时间估算用的材料矩阵：单等级模式取该等级矩阵，pick 模式取混合矩阵
-    let feedingMatrix = null;
-    // 单次点击的所有求解共享同一预算，避免逐级重试把总时长放大
-    const deadline = Date.now() + SOLVE_TIME_BUDGET_MS;
+    let kibbleSuffix = "";
+    let kibbleTimedOut = false;
+    // 求解矩阵 + 每行的名称/时间倍率；Kibble 行追加在 8 种材料之后
+    let solveMatrix = null;
+    let feedingMeta = null;
+    // 单次点击总预算 12 秒；有 Kibble 时给第二轮至少预留 2 秒，
+    // 避免第一轮把共享 deadline 耗尽后连一次 Kibble DFS 都跑不了。
+    const totalDeadline = Date.now() + SOLVE_TIME_BUDGET_MS;
+    const baseDeadline = kibble.rows.length
+      ? totalDeadline - KIBBLE_SOLVE_RESERVE_MS
+      : totalDeadline;
+    const nextKibbleDeadline = () =>
+      kibble.rows.length
+        ? Math.max(totalDeadline, Date.now() + KIBBLE_SOLVE_RESERVE_MS)
+        : totalDeadline;
+
+    /**
+     * 把 8 行材料矩阵与 Kibble 行拼成求解器输入。
+     * @param {number[][]} baseMatrix 8 行材料矩阵
+     * @param {string[]} baseNames 8 个材料名称
+     * @param {number[]} [baseCaps] 8 行材料各自的数量上限；缺省为 20
+     */
+    function withKibble(baseMatrix, baseNames, baseCaps) {
+      const matrix = baseMatrix.concat(kibble.rows);
+      const meta = baseNames.map((name) => ({ name, timeNum: 1, timeDen: 1 })).concat(kibble.meta);
+      const caps = (baseCaps || Array(baseMatrix.length).fill(MAX_PER_MATERIAL)).concat(kibble.caps);
+      return { matrix, meta, caps };
+    }
+
+    /** 方案总喂养次数；超时且无解时视为 Infinity */
+    function planCount(plan) {
+      return plan && Number.isFinite(plan.bestCount) ? plan.bestCount : Infinity;
+    }
+
+    /**
+     * 先算不含 Kibble 的方案，再算含 Kibble 的方案。
+     * 只有 Kibble 能严格减少喂养次数时才采用；不做“全部等次数配方”的枚举，
+     * 因此页面展示的是其中一个最少素材方案，喂养时间是该方案内的最优顺序。
+     * kibbleTimedOut 会向上传递，避免第二轮超时后把当前方案误标成已证明最优。
+     */
+    function choosePlan(baseMatrix, baseNames, baseCaps, baseDeadline, kibbleDeadline) {
+      const baseMeta = baseNames.map((name) => ({ name, timeNum: 1, timeDen: 1 }));
+      const caps = baseCaps || Array(baseMatrix.length).fill(MAX_PER_MATERIAL);
+      const baseResult = solveMinimumWithinBounds(minNeed, maxNeed, baseMatrix, baseDeadline, caps);
+
+      if (!kibble.rows.length) {
+        return { result: baseResult, matrix: baseMatrix, meta: baseMeta, kibbleTimedOut: false };
+      }
+
+      const built = withKibble(baseMatrix, baseNames, caps);
+      const kibbleResult = solveMinimumWithinBounds(minNeed, maxNeed, built.matrix, kibbleDeadline, built.caps);
+      const kibbleTimedOut = Boolean(kibbleResult && kibbleResult.timedOut);
+
+      if (!baseResult && kibbleResult) {
+        return { result: kibbleResult, matrix: built.matrix, meta: built.meta, kibbleTimedOut };
+      }
+      const baseCount = planCount(baseResult);
+      const kibbleCount = planCount(kibbleResult);
+      if (kibbleCount < baseCount) {
+        return { result: kibbleResult, matrix: built.matrix, meta: built.meta, kibbleTimedOut };
+      }
+      return { result: baseResult, matrix: baseMatrix, meta: baseMeta, kibbleTimedOut };
+    }
+
+    /** 没有任何可用材料等级时，用 8 行零矩阵承接 Kibble-only 方案 */
+    function emptyBase() {
+      return {
+        matrix: Array.from({ length: 8 }, () => Array(8).fill(0)),
+        names: Array(8).fill("（无可用材料）"),
+        caps: Array(8).fill(0)
+      };
+    }
 
     if (modeSelect.value === "manual") {
-      const manualLevel = parseNonNegativeInt(manualLevelSelect.value, 10);
-      if (!usableLevels.includes(manualLevel)) {
-        alert(`手动选择的 Level ${manualLevel} 材料当前不可用。可用等级: ${usableLevels.join(", ")}`);
-        return;
+      if (!usableLevels.length) {
+        const base = emptyBase();
+        const chosen = choosePlan(base.matrix, base.names, base.caps, baseDeadline, nextKibbleDeadline());
+        solveMatrix = chosen.matrix;
+        feedingMeta = chosen.meta;
+        result = chosen.result;
+        kibbleTimedOut = chosen.kibbleTimedOut;
+        selectedLevel = null;
+      } else {
+        const manualLevel = parseNonNegativeInt(manualLevelSelect.value, 10);
+        if (!usableLevels.includes(manualLevel)) {
+          alert(`手动选择的 Level ${manualLevel} 材料当前不可用。可用等级: ${usableLevels.join(", ")}`);
+          return;
+        }
+        selectedLevel = manualLevel;
+        const chosen = choosePlan(
+          MATERIAL_LEVEL_DATA[selectedLevel],
+          getMaterialNamesForLevel(selectedLevel),
+          undefined,
+          baseDeadline,
+          nextKibbleDeadline()
+        );
+        solveMatrix = chosen.matrix;
+        feedingMeta = chosen.meta;
+        result = chosen.result;
+        kibbleTimedOut = chosen.kibbleTimedOut;
       }
-      selectedLevel = manualLevel;
-      feedingMatrix = MATERIAL_LEVEL_DATA[selectedLevel];
-      result = solveMinimumWithinBounds(minNeed, maxNeed, feedingMatrix, deadline);
     } else if (modeSelect.value === "pick") {
-      if (pickedMaterials.size === 0) {
+      const hasKibble = kibble.rows.length > 0;
+      if (pickedMaterials.size === 0 && !hasKibble) {
         alert("请先点击「选择材料」勾选可获取的材料。");
         return;
       }
@@ -1185,7 +1382,7 @@ function initNeedPage() {
       const typesPicked = Object.keys(bestLevelForType).map(Number);
       // 勾选的材料等级全部高于当前可用等级时，bestLevelForType 会被过滤空，
       // 若不在这里拦下，后面会误报「未勾选任何可提供点数增益的材料」
-      if (typesPicked.length === 0) {
+      if (typesPicked.length === 0 && !hasKibble) {
         alert(
           "已勾选的材料等级均高于当前属性最高 Level，暂无可用材料。\n\n" +
             "请提高任一属性的 Level，或改选更低等级的材料。"
@@ -1193,24 +1390,26 @@ function initNeedPage() {
         return;
       }
 
-      // 检查是否有属性对应的所有材料类型均未被勾选
+      // 构造自定义矩阵：行 i 使用 bestLevelForType[i] 等级的数据
+      const customMatrix = [];
+      const customNames = [];
+      for (let i = 0; i < 8; i++) {
+        const lv = bestLevelForType[i];
+        if (lv !== undefined) {
+          customMatrix.push(MATERIAL_LEVEL_DATA[lv][i]);
+          customNames.push(getMaterialNamesForLevel(lv)[i]);
+        } else {
+          // 未勾选该类型 → 全零行
+          customMatrix.push(Array(8).fill(0));
+          customNames.push("（未选择）");
+        }
+      }
+
+      // 把 Kibble 行也算进供给检查，避免 kibble-only 方案被误判为“无材料”
+      const fullMatrix = customMatrix.concat(kibble.rows);
       const missingAttrs = [];
       for (let j = 0; j < 8; j++) {
-        // 属性 j 可由哪些材料类型提供？
-        // 遍历所有材料类型 i, 若任一勾选类型的该属性值 >0 则 OK
-        let canSupply = false;
-        // 先看已勾选类型的最高等级是否能提供该属性
-        for (const typeIdx of typesPicked) {
-          const lv = bestLevelForType[typeIdx];
-          const matrix = MATERIAL_LEVEL_DATA[lv];
-          if (matrix && matrix[typeIdx] && matrix[typeIdx][j] > 0) {
-            canSupply = true;
-            break;
-          }
-        }
-        if (!canSupply) {
-          // 再检查是否还有任何等级的该类型材料被勾选（有勾选但属性0也正常）
-          // 该属性完全无任何材料可提供
+        if (fullMatrix.every((row) => row[j] <= 0)) {
           missingAttrs.push(ATTR_NAMES[j]);
         }
       }
@@ -1221,24 +1420,16 @@ function initNeedPage() {
       }
 
       if (missingAttrs.length > 0) {
-        alert(`以下属性无任何已勾选的材料能提供点数: ${missingAttrs.join(", ")}\n请勾选对应材料后重试。`);
+        alert(`以下属性无任何已勾选的材料或 Kibble 能提供点数: ${missingAttrs.join(", ")}\n请勾选对应材料后重试。`);
         return;
       }
 
-      // 构造自定义矩阵：行 i 使用 bestLevelForType[i] 等级的数据
-      const customMatrix = [];
-      for (let i = 0; i < 8; i++) {
-        const lv = bestLevelForType[i];
-        if (lv !== undefined) {
-          customMatrix.push(MATERIAL_LEVEL_DATA[lv][i]);
-        } else {
-          // 未勾选该类型 → 全零行
-          customMatrix.push(Array(8).fill(0));
-        }
-      }
-
-      feedingMatrix = customMatrix;
-      result = solveMinimumWithinBounds(minNeed, maxNeed, customMatrix, deadline);
+      const customCaps = customMatrix.map((row) => (row.some((v) => v > 0) ? MAX_PER_MATERIAL : 0));
+      const chosen = choosePlan(customMatrix, customNames, customCaps, baseDeadline, nextKibbleDeadline());
+      solveMatrix = chosen.matrix;
+      feedingMeta = chosen.meta;
+      result = chosen.result;
+      kibbleTimedOut = chosen.kibbleTimedOut;
       if (result) {
         selectedLevel = null; // 混合等级，不显示单一等级
       }
@@ -1246,15 +1437,65 @@ function initNeedPage() {
       const candidates = usableLevels.slice().sort((a, b) => b - a);
       for (let i = 0; i < candidates.length; i++) {
         const lv = candidates[i];
-        const candidateMatrix = MATERIAL_LEVEL_DATA[lv];
-        const candidateResult = solveMinimumWithinBounds(minNeed, maxNeed, candidateMatrix, deadline);
+        const baseMatrix = MATERIAL_LEVEL_DATA[lv];
+        const candidateResult = solveMinimumWithinBounds(
+          minNeed,
+          maxNeed,
+          baseMatrix,
+          baseDeadline,
+          Array(8).fill(MAX_PER_MATERIAL)
+        );
         if (candidateResult) {
           selectedLevel = lv;
-          feedingMatrix = candidateMatrix;
+          solveMatrix = baseMatrix;
+          feedingMeta = getMaterialNamesForLevel(lv).map((name) => ({ name, timeNum: 1, timeDen: 1 }));
           result = candidateResult;
           break;
         }
       }
+
+      // 自动模式下若 Kibble 能进一步减少喂养次数，再在选中的等级上重算一次
+      if (result && kibble.rows.length) {
+        const built = withKibble(MATERIAL_LEVEL_DATA[selectedLevel], getMaterialNamesForLevel(selectedLevel));
+        const kibbleResult = solveMinimumWithinBounds(minNeed, maxNeed, built.matrix, nextKibbleDeadline(), built.caps);
+        if (kibbleResult && kibbleResult.timedOut) kibbleTimedOut = true;
+        if (planCount(kibbleResult) < planCount(result)) {
+          solveMatrix = built.matrix;
+          feedingMeta = built.meta;
+          result = kibbleResult;
+        }
+      }
+
+      // 材料单独无解时，Kibble 仍可能补齐缺口（例如 Max 与 Limit 差值很大）
+      if (!result && kibble.rows.length) {
+        if (candidates.length) {
+          const lv = candidates[0];
+          const built = withKibble(MATERIAL_LEVEL_DATA[lv], getMaterialNamesForLevel(lv));
+          const kibbleResult = solveMinimumWithinBounds(minNeed, maxNeed, built.matrix, nextKibbleDeadline(), built.caps);
+          if (kibbleResult) {
+            selectedLevel = lv;
+            solveMatrix = built.matrix;
+            feedingMeta = built.meta;
+            result = kibbleResult;
+            kibbleTimedOut = Boolean(kibbleResult.timedOut);
+          }
+        } else {
+          // Level 全 0：没有可用普通材料，只能用 Kibble
+          const base = emptyBase();
+          const chosen = choosePlan(base.matrix, base.names, base.caps, baseDeadline, nextKibbleDeadline());
+          solveMatrix = chosen.matrix;
+          feedingMeta = chosen.meta;
+          result = chosen.result;
+          kibbleTimedOut = chosen.kibbleTimedOut;
+          selectedLevel = null;
+        }
+      }
+    }
+
+    // 第二轮（含 Kibble）超时但当前结果仍是可用的无 Kibble 方案：
+    // 不能把它当成“已证明最优”，否则会误报 Kibble 没有改善。
+    if (kibbleTimedOut && result && !result.timedOut) {
+      result.timedOut = true;
     }
 
     // 超时结果归一化：带可行解的保留并标注，连可行解都没有的才整体放弃
@@ -1278,6 +1519,9 @@ function initNeedPage() {
       timeEstimateEl.textContent = "-";
       usageBody.innerHTML = "";
       overflowGrid.innerHTML = "";
+      feedOrderList.innerHTML = "";
+      feedOrderNote.textContent = "";
+      kibbleResultNote.textContent = "";
       alert(
         `计算超时：未能在 ${budgetSeconds} 秒内找到可行解。\n\n` +
           "请检查各属性的 Max 与 Limit 差值是否过大。"
@@ -1294,37 +1538,58 @@ function initNeedPage() {
       // 清空上一次的残留结果
       usageBody.innerHTML = "";
       overflowGrid.innerHTML = "";
+      feedOrderList.innerHTML = "";
+      feedOrderNote.textContent = "";
+      kibbleResultNote.textContent = "";
       return;
     }
 
-    // 构建材料名称列表（pick 模式使用最佳等级的混合，否则使用单一等级）
-    let materialNames;
+    // 只有方案里实际用了 Kibble（8 行材料之后的行）才在等级栏加后缀
+    kibbleSuffix = result.bestChoice.some((count, idx) => idx >= 8 && count > 0) ? " + Kibble" : "";
+    if (kibble.rows.length) {
+      if (kibbleTimedOut) {
+        kibbleResultNote.textContent = kibbleSuffix
+          ? "已采用 Kibble，但 Kibble 搜索超时，未证明该方案最优。"
+          : "Kibble 搜索超时：当前为无 Kibble 的可行方案，未证明它比 Kibble 方案更优。";
+      } else {
+        kibbleResultNote.textContent = kibbleSuffix
+          ? "已采用 Kibble：方案中的 Kibble 按普通材料的 4/3 计时。"
+          : "Kibble 未减少喂养次数，未采用（未比较等次数配方）。";
+      }
+    } else {
+      kibbleResultNote.textContent = "";
+    }
+
+    // 材料名称直接取求解矩阵的元数据（末尾可能带 Kibble 行）
+    const materialNames = feedingMeta.map((item) => item.name);
     if (modeSelect.value === "pick") {
       const bft = getBestLevelForPickedTypes(usableLevels);
-      materialNames = [];
-      for (let i = 0; i < 8; i++) {
-        if (bft[i] !== undefined) {
-          const names = getMaterialNamesForLevel(bft[i]);
-          materialNames.push(names[i]);
-        } else {
-          materialNames.push("（未选择）");
-        }
-      }
       const usedLevels = Object.values(bft).filter(Boolean);
-      const levelStr = usedLevels.length ? [...new Set(usedLevels)].sort((a, b) => a - b).join("/") : "无";
-      selectedLevelEl.textContent = `${levelStr} (混合)`;
+      if (usedLevels.length) {
+        const levelStr = [...new Set(usedLevels)].sort((a, b) => a - b).join("/");
+        selectedLevelEl.textContent = `${levelStr} (混合)${kibbleSuffix}`;
+      } else {
+        selectedLevelEl.textContent = kibbleSuffix ? "仅 Kibble" : "无";
+      }
     } else {
-      materialNames = getMaterialNamesForLevel(selectedLevel);
-      selectedLevelEl.textContent = `Level ${selectedLevel}`;
+      selectedLevelEl.textContent = selectedLevel === null
+        ? (kibbleSuffix ? "仅 Kibble" : "无")
+        : `Level ${selectedLevel}${kibbleSuffix}`;
     }
 
     bestCountEl.textContent = partialSolution
       ? `${result.bestCount}（未证明最优）`
       : `${result.bestCount}`;
 
-    const timeEstimate = estimateFeedingTime(limits, feedingMatrix, result.bestChoice);
-    if (timeEstimate !== null) {
-      timeEstimateEl.textContent = formatMinutes(timeEstimate);
+    // 最短喂养时间 + 最优顺序：逐项截断到 Max，Kibble 按 4/3 计时
+    const feedingItems = buildFeedingItems(solveMatrix, result.bestChoice, feedingMeta);
+    const maxes = rows.map((row) => row.max);
+    const timeResult = typeof FeedingTime !== "undefined"
+      ? FeedingTime.solve({ limits, maxes, items: feedingItems })
+      : null;
+
+    if (timeResult && timeResult.feasible) {
+      timeEstimateEl.textContent = FeedingTime.formatSeconds(timeResult.seconds);
     } else {
       timeEstimateEl.textContent = "无";
     }
@@ -1343,6 +1608,27 @@ function initNeedPage() {
       const tr = document.createElement("tr");
       tr.innerHTML = "<td>无</td><td>0</td>";
       usageBody.appendChild(tr);
+    }
+
+    // 推荐喂养顺序：逐步显示“当前平均 Limit + 本次耗时”
+    feedOrderList.innerHTML = "";
+    feedOrderNote.textContent = "";
+    if (!timeResult || !timeResult.feasible) {
+      feedOrderNote.textContent = "当前方案无法把 8 项 Limit 喂到 Max";
+    } else if (timeResult.order.length === 0) {
+      feedOrderNote.textContent = "当前已达到 Max，无需喂养";
+    } else {
+      if (!timeResult.proven) {
+        feedOrderNote.textContent = "（搜索规模过大，未证明最优）";
+      }
+      timeResult.order.forEach((step, idx) => {
+        const li = document.createElement("li");
+        li.innerHTML =
+          `<span class="feed-step-no">${idx + 1}</span>` +
+          `<span class="feed-step-name">${escapeHtml(step.name)}</span>` +
+          `<span class="feed-step-meta">平均 Limit ${step.avgLimit} · ${FeedingTime.formatSeconds(step.seconds)}</span>`;
+        feedOrderList.appendChild(li);
+      });
     }
 
     const overflows = rows.map((row, idx) => row.limit + result.finalAdd[idx] - row.max);
