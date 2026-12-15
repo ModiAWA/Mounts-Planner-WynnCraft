@@ -362,7 +362,36 @@ function solveMinimumWithinBounds(minNeed, maxNeed, matrix, deadline, rowCaps) {
       return;
     }
 
+    // 最后一行直接算出满足缺口所需的最小数量，避免把 0..100 全部枚举；
+    // 例如 Kibble 库存很大但实际只需要 22 份时，不再为多余的 78 个分支创建数组/递归。
+    if (idx === materialCount - 1) {
+      let need = 0;
+      for (let j = 0; j < attrCount; j++) {
+        if (curAttr[j] >= minNeed[j]) continue;
+        const gain = matrix[idx][j];
+        if (gain <= 0) return;
+        need = Math.max(need, Math.ceil((minNeed[j] - curAttr[j]) / gain));
+      }
+      if (need > caps[idx]) return;
+
+      const nextAttr = curAttr.slice();
+      for (let j = 0; j < attrCount; j++) {
+        nextAttr[j] += need * matrix[idx][j];
+        if (nextAttr[j] < minNeed[j] || nextAttr[j] > maxNeed[j]) return;
+      }
+
+      const total = curCount + need;
+      if (total < bestCount) {
+        curChoice[idx] = need;
+        bestCount = total;
+        bestChoice = curChoice.slice();
+        curChoice[idx] = 0;
+      }
+      return;
+    }
+
     for (let num = 0; num <= caps[idx]; num++) {
+      if (curCount + num >= bestCount) break;
       curChoice[idx] = num;
       const nextAttr = curAttr.slice();
       for (let j = 0; j < attrCount; j++) {
