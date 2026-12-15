@@ -61,8 +61,8 @@ const KIBBLE_DEFS = [
   { key: "hearty3", name: "Hearty Kibble III", gain: 6, requiredLevel: 100, timeNum: 4, timeDen: 3 }
 ];
 
-/** Kibble 每种最多可填的数量（与普通材料单行上限一致，便于求解器复用同一套边界） */
-const MAX_KIBBLE_PER_TYPE = 20;
+/** Kibble 每种最多可填的数量；单次规划只使用最高可用的一档，因此这是总 Kibble 上限 */
+const MAX_KIBBLE_PER_TYPE = 100;
 
 const MATERIAL_LEVEL_DATA = {
   1: [
@@ -213,7 +213,7 @@ const MATERIAL_LEVELS = Object.keys(MATERIAL_LEVEL_DATA)
 
 const MAX_PER_MATERIAL = 20;
 
-/** 求解器逐行数量上限的统一安全边界（基础材料与 Kibble 当前都为 20） */
+/** 求解器逐行数量上限的统一安全边界（普通材料 20，Kibble 100） */
 const MAX_ROW_CAP = Math.max(MAX_PER_MATERIAL, MAX_KIBBLE_PER_TYPE);
 
 /**
@@ -362,7 +362,36 @@ function solveMinimumWithinBounds(minNeed, maxNeed, matrix, deadline, rowCaps) {
       return;
     }
 
+    // 最后一行直接算出满足缺口所需的最小数量，避免把 0..100 全部枚举；
+    // 例如 Kibble 库存很大但实际只需要 22 份时，不再为多余的 78 个分支创建数组/递归。
+    if (idx === materialCount - 1) {
+      let need = 0;
+      for (let j = 0; j < attrCount; j++) {
+        if (curAttr[j] >= minNeed[j]) continue;
+        const gain = matrix[idx][j];
+        if (gain <= 0) return;
+        need = Math.max(need, Math.ceil((minNeed[j] - curAttr[j]) / gain));
+      }
+      if (need > caps[idx]) return;
+
+      const nextAttr = curAttr.slice();
+      for (let j = 0; j < attrCount; j++) {
+        nextAttr[j] += need * matrix[idx][j];
+        if (nextAttr[j] < minNeed[j] || nextAttr[j] > maxNeed[j]) return;
+      }
+
+      const total = curCount + need;
+      if (total < bestCount) {
+        curChoice[idx] = need;
+        bestCount = total;
+        bestChoice = curChoice.slice();
+        curChoice[idx] = 0;
+      }
+      return;
+    }
+
     for (let num = 0; num <= caps[idx]; num++) {
+      if (curCount + num >= bestCount) break;
       curChoice[idx] = num;
       const nextAttr = curAttr.slice();
       for (let j = 0; j < attrCount; j++) {
@@ -492,7 +521,7 @@ function initNeedPage() {
     }));
   }
 
-  /** 读取用户填写的 Kibble 数量（0-20） */
+  /** 读取用户填写的 Kibble 数量（0-100） */
   function readKibbleCounts() {
     return kibbleInputs.map((input) => {
       if (!input) return 0;
@@ -502,32 +531,50 @@ function initNeedPage() {
   }
 
   /**
-   * 生成本次可用的 Kibble 矩阵行。
+   * 选择本次参与规划的 Kibble 档位。
+   * 规则：优先最高的一档；只在该档数量 > 0 且当前最高 Level 满足需求时选中。
+   * 因此单次最多只有 1 行 Kibble，加上 8 行普通材料正好 9 种。
+   * @param {number[]} levels 当前各项 Level
+   * @param {number[]} counts 各档数量
+   */
+  function selectKibbleTier(levels, counts) {
+    const maxLevel = Math.max(...levels);
+    const candidates = [];
+    KIBBLE_DEFS.forEach((def, idx) => {
+      const count = counts[idx] || 0;
+      if (count > 0 && maxLevel >= def.requiredLevel) {
+        candidates.push({ def, count, idx });
+      }
+    });
+    // KIBBLE_DEFS 按低到高排列，最后一个就是最高可用档
+    return {
+      maxLevel,
+      candidates,
+      selected: candidates.length ? candidates[candidates.length - 1] : null
+    };
+  }
+
+  /**
+   * 生成本次使用的 Kibble 矩阵行（最多 1 行，最高可用档）。
    * 需求等级按「当前 8 项 Level 的最高值」判断，与材料等级规则一致。
    * @param {number[]} levels 当前各项 Level
    * @param {number[]} counts 用户填写的各档数量
    * @returns {{rows:number[][],meta:Array, caps:number[]}}
    */
   function buildKibbleRows(levels, counts) {
-    const maxLevel = Math.max(...levels);
-    const rows = [];
-    const meta = [];
-    const caps = [];
-
-    KIBBLE_DEFS.forEach((def, idx) => {
-      const count = counts[idx] || 0;
-      if (count <= 0) return;
-      if (maxLevel < def.requiredLevel) return;
-      rows.push(Array(8).fill(def.gain));
-      meta.push({
-        name: def.name,
-        timeNum: def.timeNum,
-        timeDen: def.timeDen
-      });
-      caps.push(Math.min(count, MAX_KIBBLE_PER_TYPE));
-    });
-
-    return { rows, meta, caps };
+    const { selected } = selectKibbleTier(levels, counts);
+    if (!selected) {
+      return { rows: [], meta: [], caps: [] };
+    }
+    return {
+      rows: [Array(8).fill(selected.def.gain)],
+      meta: [{
+        name: selected.def.name,
+        timeNum: selected.def.timeNum,
+        timeDen: selected.def.timeDen
+      }],
+      caps: [Math.min(selected.count, MAX_KIBBLE_PER_TYPE)]
+    };
   }
 
   function saveKibbleToStorage() {
@@ -552,22 +599,32 @@ function initNeedPage() {
     } catch (_) { /* ignore */ }
   }
 
-  /** 顶部 Kibble 说明：填 0 不使用；等级不够时明确提示被忽略 */
+  /** 顶部 Kibble 说明：只使用最高可用档；等级不够时明确提示被忽略 */
   function updateKibbleHint() {
     if (!kibbleHint) return;
-    const maxLevel = Math.max(...collectRows().map((row) => row.level));
     const counts = readKibbleCounts();
+    const levels = collectRows().map((row) => row.level);
+    const { maxLevel, candidates, selected } = selectKibbleTier(levels, counts);
     const blocked = KIBBLE_DEFS
       .map((def, idx) => ({ def, count: counts[idx] }))
       .filter((item) => item.count > 0 && maxLevel < item.def.requiredLevel)
       .map((item) => `${item.def.name}（需最高 Level ≥ ${item.def.requiredLevel}）`);
 
-    if (blocked.length) {
+    if (selected) {
+      const lower = candidates
+        .filter((item) => item !== selected)
+        .map((item) => item.def.name);
+      let text = `本次使用 ${selected.def.name}（最高可用档）`;
+      if (lower.length) text += `；低档 ${lower.join("、")} 不参与`;
+      if (blocked.length) text += `；${blocked.join("、")} 因等级不足不使用`;
+      kibbleHint.textContent = `${text}。每档最多 100 个；只有能减少喂养次数时才采用。`;
+    } else if (blocked.length) {
       kibbleHint.textContent =
         `当前最高 Level 为 ${maxLevel}，以下 Kibble 本次不会使用：${blocked.join("、")}。`;
     } else {
       kibbleHint.textContent =
-        "填 0 表示不使用；只有能减少喂养次数时才会采用 Kibble（不做等次数全候选枚举）。" +
+        "填 0 表示不使用；优先使用最高可用档，单次只算 1 种 Kibble（8 种材料 + 1 种 Kibble = 9 种）。" +
+        "只有能减少喂养次数时才会采用（不做等次数全候选枚举）。" +
         "Hearty 的 +2/+4/+6、8h 与门槛已由游戏 tooltip 确认，4/3 为实测。" +
         "其它 Kibble（Sugarcrunch / Golden Blend / Nosweat Nuggets）不提升 Limit，未纳入计算。";
     }
