@@ -56,7 +56,8 @@ WynnCraft 坐骑属性规划小工具：根据当前坐骑的 `Level / Limit / M
 Hearty Kibble 的 tooltip 没有 Required Trait Level 行，按 0 处理。
 **+2/+4/+6、8 小时与 0/50/100 均已由游戏 tooltip 确认；4/3 耗时系数已实测确认。**
 
-每档最多填写 100 个。单次只使用**最高可用档**作为第 9 种材料（8 种普通材料 + 1 种 Kibble）；
+每档最多填写 100 个，默认值也是 100（按库存充足处理），填 0 可关闭。
+单次只使用**最高可用档**作为第 9 种材料（8 种普通材料 + 1 种 Kibble）；
 低档即使填了数量也不参与。没有可用 Kibble 时仍按 8 种材料计算。
 规划器会先算不含 Kibble 的最少素材方案，再算含 Kibble 的方案；只有 Kibble 能严格减少
 喂养次数时才采用。不做“全部等次数配方”的枚举：页面展示的是其中一个最少素材方案，
@@ -64,6 +65,8 @@ Hearty Kibble 的 tooltip 没有 Required Trait Level 行，按 0 处理。
 
 「复制链接」只编码 8 行 `Level / Limit / Max`，不包含 Kibble 数量（Kibble 是对应坐骑的消耗品，
 按本地缓存保存）。
+Kibble 缓存键已升级为 `mount_kibble_counts_v2`：旧版默认的全 0 缓存会被忽略并回到新默认 100；
+旧版里明确填过非 0 数量的会迁移过来。
 
 其它 Kibble 不提升 Limit，因此未纳入计算。按游戏内 tooltip（2026-12）：
 
@@ -137,7 +140,7 @@ python3 tests/fixtures/generate-vectors.py   # 重新生成 mount-vectors.json
 分享链接格式已在 `v2-` 前缀处变更：**新版链接需要新版页面才能打开**。
 旧版页面（浏览器缓存的 `app.js`）遇到新链接不会崩溃，但会把 `v2-…` 当成旧格式解析，
 得到错误的数值。因此 `index.html` 里的 `styles.css` 与四个脚本都带版本查询串
-（当前为 `?v=6`）；**改动这些静态资源后需要同步提升该版本号**，否则用户可能继续使用旧缓存。
+（当前为 `?v=7`）；**改动这些静态资源后需要同步提升该版本号**，否则用户可能继续使用旧缓存。
 
 另外，`share-link.js` 与 `feeding-time.js` 是新增文件，必须一并提交：缺少前者会让带 hash
 打开页面因 `ShareLink is not defined` 而初始化中断，缺少后者则时间/顺序显示为「无」。

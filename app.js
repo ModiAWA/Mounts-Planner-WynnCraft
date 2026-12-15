@@ -577,15 +577,33 @@ function initNeedPage() {
     };
   }
 
+  /** Kibble 数量缓存键；v2 用于把旧的 0 默认值迁移到新的 100 默认值 */
+  const KIBBLE_STORAGE_KEY = "mount_kibble_counts_v2";
+  const LEGACY_KIBBLE_STORAGE_KEY = "mount_kibble_counts";
+
   function saveKibbleToStorage() {
     try {
-      localStorage.setItem("mount_kibble_counts", JSON.stringify(readKibbleCounts()));
+      localStorage.setItem(KIBBLE_STORAGE_KEY, JSON.stringify(readKibbleCounts()));
     } catch (_) { /* ignore quota errors */ }
   }
 
   function loadKibbleFromStorage() {
     try {
-      const raw = localStorage.getItem("mount_kibble_counts");
+      let raw = localStorage.getItem(KIBBLE_STORAGE_KEY);
+      let migrated = false;
+      if (!raw) {
+        const legacy = localStorage.getItem(LEGACY_KIBBLE_STORAGE_KEY);
+        if (legacy) {
+          try {
+            const legacyArr = JSON.parse(legacy);
+            // 旧版本默认保存 [0,0,0]；忽略全 0，让新默认值 100 生效。
+            if (Array.isArray(legacyArr) && legacyArr.some((v) => Number(v) > 0)) {
+              raw = legacy;
+              migrated = true;
+            }
+          } catch (_) { /* ignore malformed legacy */ }
+        }
+      }
       if (!raw) return;
       const arr = JSON.parse(raw);
       if (!Array.isArray(arr)) return;
@@ -596,6 +614,7 @@ function initNeedPage() {
           input.value = String(Math.min(MAX_KIBBLE_PER_TYPE, Math.trunc(n)));
         }
       });
+      if (migrated) saveKibbleToStorage();
     } catch (_) { /* ignore */ }
   }
 
@@ -623,7 +642,7 @@ function initNeedPage() {
         `当前最高 Level 为 ${maxLevel}，以下 Kibble 本次不会使用：${blocked.join("、")}。`;
     } else {
       kibbleHint.textContent =
-        "填 0 表示不使用；优先使用最高可用档，单次只算 1 种 Kibble（8 种材料 + 1 种 Kibble = 9 种）。" +
+        "默认每档 100，填 0 可关闭；优先使用最高可用档，单次只算 1 种 Kibble（8 种材料 + 1 种 Kibble = 9 种）。" +
         "只有能减少喂养次数时才会采用（不做等次数全候选枚举）。" +
         "Hearty 的 +2/+4/+6、8h 与门槛已由游戏 tooltip 确认，4/3 为实测。" +
         "其它 Kibble（Sugarcrunch / Golden Blend / Nosweat Nuggets）不提升 Limit，未纳入计算。";
