@@ -265,5 +265,19 @@ test("状态超过上限时退化为启发式并标记未证明最优", () => {
   assert.strictEqual(r.order.reduce((sum, step) => sum + step.seconds, 0), r.seconds);
 });
 
+test("buildOrder=false 时不构建顺序，但总时间不变", () => {
+  const caps = { limits: Array(8).fill(30), maxes: Array(8).fill(31) };
+  const items = [
+    item("normal", Array(8).fill(1)),
+    item("kibble", Array(8).fill(1), true)
+  ];
+  const withOrder = FeedingTime.solve({ ...caps, items });
+  const noOrder = FeedingTime.solve({ ...caps, items, buildOrder: false });
+  assert.strictEqual(noOrder.feasible, true);
+  assert.strictEqual(noOrder.seconds, withOrder.seconds);
+  assert.strictEqual(noOrder.order.length, 0);
+  assert.strictEqual(noOrder.proven, true);
+});
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exitCode = failed ? 1 : 0;

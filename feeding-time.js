@@ -230,12 +230,14 @@
    * @param {number[]} options.maxes 各项 Max
    * @param {Array<{name?:string,gain:number[],timeNum?:number,timeDen?:number}>} options.items 待喂材料（每个副本一项）
    * @param {number} [options.stateLimit] DP 状态上限，超过后退化为启发式
+   * @param {boolean} [options.buildOrder=true] 是否构建逐条喂养顺序；为 false 时只返回时间
    * @returns {{seconds:number|null, order:Array<{group:number,name:string,avgLimit:number,seconds:number}>, proven:boolean, states:number, feasible:boolean}}
    */
   function solve(options) {
     const limits = options.limits.slice();
     const maxes = options.maxes.slice();
     const stateLimit = options.stateLimit || DEFAULT_STATE_LIMIT;
+    const buildOrder = options.buildOrder !== false;
 
     // 过滤掉空增益材料：它们不会推进 Limit，喂了只会增加耗时
     const usable = (options.items || []).filter((item) => {
@@ -365,11 +367,17 @@
       const fallback = greedyOrder(limits, maxes, groups);
       return {
         seconds: fallback.seconds,
-        order: fallback.order,
+        order: buildOrder ? fallback.order : [],
         proven: false,
         states,
         feasible: true
       };
+    }
+
+    // 平均 Limit 已封顶（或不需要顺序）时，调用方可以只要总时间；
+    // 跳过逐条顺序重建，避免为几十份固定 6h/8h 的材料生成无意义的顺序列表。
+    if (!buildOrder) {
+      return { seconds, order: [], proven: true, states, feasible: true };
     }
 
     // 重建顺序：每次选择使 cost + dp(next) 最小的分组

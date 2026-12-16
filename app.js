@@ -1660,8 +1660,11 @@ function initNeedPage() {
     // 最短喂养时间 + 最优顺序：逐项截断到 Max，Kibble 按 4/3 计时
     const feedingItems = buildFeedingItems(solveMatrix, result.bestChoice, feedingMeta);
     const maxes = rows.map((row) => row.max);
+    const startAvgLimit = Math.ceil(limits.reduce((sum, v) => sum + v, 0) / 8);
+    // 当前平均 Limit 已达 20 时，每次喂养耗时固定（6h / Kibble 8h），顺序没有意义，不必构建顺序表
+    const needOrder = startAvgLimit < 20;
     const timeResult = typeof FeedingTime !== "undefined"
-      ? FeedingTime.solve({ limits, maxes, items: feedingItems })
+      ? FeedingTime.solve({ limits, maxes, items: feedingItems, buildOrder: needOrder })
       : null;
 
     if (timeResult && timeResult.feasible) {
@@ -1686,25 +1689,55 @@ function initNeedPage() {
       usageBody.appendChild(tr);
     }
 
-    // 推荐喂养顺序：逐步显示“当前平均 Limit + 本次耗时”
+    // 推荐喂养顺序：只展示达到平均 Limit 20 之前的步骤；
+    // 平均 Limit 达到 20 后每次耗时固定（普通 6h / Kibble 8h），不再排序。
     feedOrderList.innerHTML = "";
+    feedOrderList.hidden = true;
     feedOrderNote.textContent = "";
     if (!timeResult || !timeResult.feasible) {
       feedOrderNote.textContent = "当前方案无法把 8 项 Limit 喂到 Max";
-    } else if (timeResult.order.length === 0) {
+    } else if (startAvgLimit >= 20) {
+      const normalCount = feedingItems.filter(
+        (item) => FeedingTime.feedSeconds(360, item) === 6 * 3600
+      ).length;
+      const kibbleCount = feedingItems.length - normalCount;
+      const parts = [];
+      if (normalCount) parts.push(`普通材料 ${normalCount} 次 × 6 小时`);
+      if (kibbleCount) parts.push(`Kibble ${kibbleCount} 次 × 8 小时`);
+      let note = `当前平均 Limit 为 ${startAvgLimit}（已达 20）：`;
+      note += parts.length ? `${parts.join("、")}，顺序不影响总时间` : "无需喂养";
+      if (!timeResult.proven) note += "（搜索规模过大，未证明最优）";
+      feedOrderNote.textContent = note;
+    } else if (timeResult.seconds === 0) {
       feedOrderNote.textContent = "当前已达到 Max，无需喂养";
     } else {
-      if (!timeResult.proven) {
-        feedOrderNote.textContent = "（搜索规模过大，未证明最优）";
+      // 达到 20 前的步骤才需要排序；之后的固定耗时步骤折叠成一句说明
+      const meaningful = timeResult.order.filter((step) => step.avgLimit < 20);
+      const fixedTail = timeResult.order.filter((step) => step.avgLimit >= 20);
+      if (meaningful.length) {
+        feedOrderList.hidden = false;
+        meaningful.forEach((step, idx) => {
+          const li = document.createElement("li");
+          li.innerHTML =
+            `<span class="feed-step-no">${idx + 1}</span>` +
+            `<span class="feed-step-name">${escapeHtml(step.name)}</span>` +
+            `<span class="feed-step-meta">平均 Limit ${step.avgLimit} · ${FeedingTime.formatSeconds(step.seconds)}</span>`;
+          feedOrderList.appendChild(li);
+        });
       }
-      timeResult.order.forEach((step, idx) => {
-        const li = document.createElement("li");
-        li.innerHTML =
-          `<span class="feed-step-no">${idx + 1}</span>` +
-          `<span class="feed-step-name">${escapeHtml(step.name)}</span>` +
-          `<span class="feed-step-meta">平均 Limit ${step.avgLimit} · ${FeedingTime.formatSeconds(step.seconds)}</span>`;
-        feedOrderList.appendChild(li);
-      });
+      const notes = [];
+      if (fixedTail.length) {
+        const normalTail = fixedTail.filter((step) => step.seconds === 6 * 3600).length;
+        const kibbleTail = fixedTail.length - normalTail;
+        const parts = [];
+        if (normalTail) parts.push(`普通材料 ${normalTail} 次 × 6 小时`);
+        if (kibbleTail) parts.push(`Kibble ${kibbleTail} 次 × 8 小时`);
+        notes.push(
+          `平均 Limit 达到 20 后剩余 ${fixedTail.length} 次（${parts.join("、")}），耗时固定、顺序不限`
+        );
+      }
+      if (!timeResult.proven) notes.push("（搜索规模过大，未证明最优）");
+      feedOrderNote.textContent = notes.join(" ");
     }
 
     const overflows = rows.map((row, idx) => row.limit + result.finalAdd[idx] - row.max);
