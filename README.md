@@ -87,6 +87,23 @@ Golden Blend / Nosweat Nuggets / Sugarcrunch 的说明按游戏 tooltip 校正�
 由于低平均 Limit 时普通材料时间是 5/15/30 分钟，×4/3 后会出现 6 分 40 秒这类零头，
 结果按秒精确显示。
 
+### 边练边喂（独立模式）
+
+材料模式新增「边练边喂（允许训练解锁，按最短时间）」：
+
+- 训练免费，可随时把某项当前值练到其当前 Limit；可喂材料等级由**当前 8 项 Limit 的最大值**
+  决定，喂高 Limit 后会解锁更高等级材料；
+- 目标改为**最短喂养总时间**（不是先最少素材）；使用加权 A* 搜索，限时 8 秒/状态数上限，
+  结果会标注「未证明最优」；预算耗尽时会从进度最好的状态贪心补完；
+- 结果同时展示训练步骤与喂养步骤；训练不计入喂养时间；
+- Kibble 仍按填写数量参与，并随当前最高 Limit 动态使用最高可用档；
+- 普通材料不套用旧模式「每行最多 20 个」的搜索边界（游戏本身没有这个限制），
+  搜索规模由时间/状态预算控制。
+
+例如 `1/10/30 × 8`（关闭 Kibble）按当前矩阵和时间表可找到约 **36 小时 36 分钟**的
+10 次喂养方案（加权搜索，未证明最优）；手算的 44:36 对应其中一种较慢顺序，
+允许 Lv20 过渡后还能进一步优于 44:36。
+
 ## Wynntils 坐骑导入
 
 支持两种形式（两者等价）：
@@ -128,6 +145,7 @@ Golden Blend / Nosweat Nuggets / Sugarcrunch 的说明按游戏 tooltip 校正�
 node tests/codec.test.js        # Wynntils 坐骑编码解码
 node tests/share-link.test.js   # 分享链接编解码（含旧格式兼容）
 node tests/feeding-time.test.js # 喂养时间表、Max 截断、顺序最优性（含穷举对拍）
+node tests/train-planner.test.js # 边练边喂模式（训练解锁、步骤合法性、超时回退）
 ```
 
 测试向量由 `tests/fixtures/generate-vectors.py` 独立生成（直接依据 Wynntils 规范实现，与被测 JS 解码器互不共享代码），因此两边的结果一致具有交叉验证意义：
@@ -142,11 +160,12 @@ python3 tests/fixtures/generate-vectors.py   # 重新生成 mount-vectors.json
 
 分享链接格式已在 `v2-` 前缀处变更：**新版链接需要新版页面才能打开**。
 旧版页面（浏览器缓存的 `app.js`）遇到新链接不会崩溃，但会把 `v2-…` 当成旧格式解析，
-得到错误的数值。因此 `index.html` 里的 `styles.css` 与四个脚本都带版本查询串
-（当前为 `?v=8`）；**改动这些静态资源后需要同步提升该版本号**，否则用户可能继续使用旧缓存。
+得到错误的数值。因此 `index.html` 里的 `styles.css` 与五个脚本都带版本查询串
+（当前为 `?v=9`）；**改动这些静态资源后需要同步提升该版本号**，否则用户可能继续使用旧缓存。
 
-另外，`share-link.js` 与 `feeding-time.js` 是新增文件，必须一并提交：缺少前者会让带 hash
-打开页面因 `ShareLink is not defined` 而初始化中断，缺少后者则时间/顺序显示为「无」。
+另外，`share-link.js`、`feeding-time.js` 与 `train-planner.js` 是新增文件，必须一并提交：
+缺少 `share-link.js` 会让带 hash 打开页面因 `ShareLink is not defined` 而初始化中断，
+缺少另外两个会分别导致时间/顺序显示为「无」或边练边喂模式无法使用。
 
 ## 历史
 

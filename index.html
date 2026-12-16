@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
   <div class="bg-orb orb-a"></div>
@@ -50,11 +50,11 @@
           <h3>计算结果</h3>
           <div class="result-summary">
             <div class="result-stat" id="bestCountCard">
-              <span class="result-stat-label">最少素材数量</span>
+              <span class="result-stat-label" id="bestCountLabel">最少素材数量</span>
               <span class="result-stat-value" id="bestCount">-</span>
             </div>
             <div class="result-stat" id="levelCard">
-              <span class="result-stat-label">材料等级</span>
+              <span class="result-stat-label" id="materialLevelLabel">材料等级</span>
               <span class="result-stat-value" id="selectedMaterialLevel">-</span>
             </div>
             <div class="result-stat" id="timeCard">
@@ -118,6 +118,7 @@
               <option value="auto">自动优先最高可用等级</option>
               <option value="manual">手动指定等级</option>
               <option value="pick">手动指定材料</option>
+              <option value="train">边练边喂（允许训练解锁，按最短时间）</option>
             </select>
           </div>
           <div class="mode-row" id="manualRow" hidden>
@@ -189,9 +190,10 @@
     </div>
   </div>
 
-  <script src="share-link.js?v=8"></script>
-  <script src="mount-codec.js?v=8"></script>
-  <script src="feeding-time.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="share-link.js?v=9"></script>
+  <script src="mount-codec.js?v=9"></script>
+  <script src="feeding-time.js?v=9"></script>
+  <script src="train-planner.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
