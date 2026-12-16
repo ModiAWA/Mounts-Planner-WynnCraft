@@ -154,5 +154,23 @@ test("搜索预算耗尽时从最佳进度贪心补完，仍返回可行方案",
   assert.deepStrictEqual(limits, Array(8).fill(30));
 });
 
+test("贪心回退不受旧 4096 步硬上限限制", () => {
+  const plan = TrainPlanner.solve({
+    limits: Array(8).fill(10),
+    maxes: Array(8).fill(6200),
+    initialLevels: Array(8).fill(1),
+    levels: [1],
+    levelData: { 1: DATA[1] },
+    getMaterialName: (level, type) => `L${level} ${NAMES[type]}`,
+    attrNames: ATTRS,
+    kibbleTiers: kibbleTiers(0),
+    baseMinutesForAverageLimit: FeedingTime.baseMinutesForAverageLimit,
+    deadline: Date.now() - 1
+  });
+  assert.strictEqual(plan.feasible, true);
+  assert.ok(plan.feedCount > 4096, `应超过 4096 步，实际 ${plan.feedCount}`);
+  assert.strictEqual(plan.proven, false);
+});
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exitCode = failed ? 1 : 0;

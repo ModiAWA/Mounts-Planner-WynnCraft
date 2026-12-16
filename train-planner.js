@@ -365,7 +365,10 @@
       let curLim = data.limits.slice();
       let curUsed = data.used.slice();
       let guard = 0;
-      while (!allMaxed(curLim, maxes) && guard++ < 4096) {
+      // 每次有效喂养至少让总 Limit 增加 1，因此剩余总缺口就是贪心步数的
+      // 有限上界；不能写死 4096，否则 Max 很大的合法方案会被误判无解。
+      const maxFallbackSteps = Math.max(1, goalSum - startSum);
+      while (!allMaxed(curLim, maxes) && guard++ < maxFallbackSteps) {
         const curSum = sum(curLim);
         const maxL = Math.max(...curLim);
         const baseSec = baseMinutes(Math.ceil(curSum / 8)) * 60;

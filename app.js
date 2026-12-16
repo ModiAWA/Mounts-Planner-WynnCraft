@@ -867,11 +867,16 @@ function initNeedPage() {
     const mode = modeSelect.value;
     manualRow.hidden = mode !== "manual";
     pickRow.hidden = mode !== "pick";
+    solveBtn.textContent = mode === "train" ? "计算最短方案" : "计算最少素材";
   }
 
   modeSelect.addEventListener("change", () => {
     syncModeVisibility();
     syncModeHint(true);
+    // 切换模式后旧结果是另一个模式的方案，立即隐藏，避免误用
+    hideResultCard();
+    bestCountLabel.textContent = "最少素材数量";
+    materialLevelLabel.textContent = "材料等级";
   });
   rowInputs.forEach((item) => {
     item.level.addEventListener("input", () => syncModeHint(false));
