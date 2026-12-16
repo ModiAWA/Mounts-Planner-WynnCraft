@@ -172,5 +172,23 @@ test("贪心回退不受旧 4096 步硬上限限制", () => {
   assert.strictEqual(plan.proven, false);
 });
 
+test("极大 Max 超出回退预算时返回 budget，而不是误报无解", () => {
+  const plan = TrainPlanner.solve({
+    limits: Array(8).fill(10),
+    maxes: Array(8).fill(1e9),
+    initialLevels: Array(8).fill(1),
+    levels: [1],
+    levelData: { 1: DATA[1] },
+    getMaterialName: (level, type) => `L${level} ${NAMES[type]}`,
+    attrNames: ATTRS,
+    kibbleTiers: kibbleTiers(0),
+    baseMinutesForAverageLimit: FeedingTime.baseMinutesForAverageLimit,
+    deadline: Date.now() - 1,
+    fallbackDeadline: Date.now() - 1
+  });
+  assert.strictEqual(plan.feasible, false);
+  assert.strictEqual(plan.reason, "budget");
+});
+
 console.log(`\n${passed} passed, ${failed} failed\n`);
 process.exitCode = failed ? 1 : 0;

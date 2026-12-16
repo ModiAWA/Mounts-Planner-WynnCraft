@@ -99,6 +99,7 @@
    * @param {Array<{name:string,gain:number[],requiredLevel:number,timeNum?:number,timeDen?:number,count:number}>} options.kibbleTiers
    * @param {(avg:number)=>number} options.baseMinutesForAverageLimit
    * @param {number} [options.deadline] Date.now() 时间戳
+   * @param {number} [options.fallbackDeadline] 贪心回退的独立截止时间；缺省为 deadline+2000
    * @param {number} [options.stateLimit]
    * @param {number} [options.weight] 加权 A* 权重，>1 更快但不保证最优
    */
@@ -124,6 +125,9 @@
       ? options.weight
       : DEFAULT_WEIGHT;
     const deadline = options.deadline;
+    const fallbackDeadline = options.fallbackDeadline !== undefined
+      ? options.fallbackDeadline
+      : (deadline !== undefined ? deadline + 2000 : undefined);
 
     const goalSum = sum(maxes);
     const startSum = sum(limits0);
@@ -171,6 +175,7 @@
       return {
         feasible: false,
         proven: true,
+        reason: "infeasible",
         steps: [],
         usage: [],
         seconds: null,
@@ -356,6 +361,7 @@
     }
 
     let actions = null;
+    let fallbackTimedOut = false;
     if (goalKey) {
       actions = reconstruct(goalKey);
     } else if (aborted || bestProgressKey !== startKey) {
@@ -369,6 +375,10 @@
       // 有限上界；不能写死 4096，否则 Max 很大的合法方案会被误判无解。
       const maxFallbackSteps = Math.max(1, goalSum - startSum);
       while (!allMaxed(curLim, maxes) && guard++ < maxFallbackSteps) {
+        if ((guard & 0xff) === 0 && fallbackDeadline !== undefined && Date.now() > fallbackDeadline) {
+          fallbackTimedOut = true;
+          break;
+        }
         const curSum = sum(curLim);
         const maxL = Math.max(...curLim);
         const baseSec = baseMinutes(Math.ceil(curSum / 8)) * 60;
@@ -427,12 +437,14 @@
         curUsed = best.used;
       }
       if (!allMaxed(curLim, maxes)) actions = null;
+      if (fallbackTimedOut) actions = null;
     }
 
     if (!actions) {
       return {
         feasible: false,
         proven: false,
+        reason: (aborted || fallbackTimedOut) ? "budget" : "infeasible",
         steps: [],
         usage: [],
         seconds: null,
@@ -503,6 +515,7 @@
         return {
           feasible: false,
           proven: false,
+          reason: "infeasible",
           steps: [],
           usage: [],
           seconds: null,

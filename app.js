@@ -238,6 +238,8 @@ const KIBBLE_SOLVE_RESERVE_MS = 2000;
 
 /** 「边练边喂」独立模式的搜索预算（加权 A*，超时会贪心补完并标未证明最优） */
 const TRAIN_SOLVE_TIME_BUDGET_MS = 8000;
+/** 边练边喂模式的单属性 Max 上限，避免极大输入让回退搜索长时间阻塞页面 */
+const MAX_TRAIN_STAT_VALUE = 65535;
 
 function parseNonNegativeInt(value, fallback = 0) {
   const n = Number.parseInt(value, 10);
@@ -1350,6 +1352,16 @@ function initNeedPage() {
       return;
     }
 
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].max > MAX_TRAIN_STAT_VALUE) {
+        alert(
+          `边练边喂：${ATTR_NAMES[i]} 的 Max 为 ${rows[i].max}，超过支持范围 ` +
+            `（最大 ${MAX_TRAIN_STAT_VALUE}）。`
+        );
+        return;
+      }
+    }
+
     const maxes = rows.map((row) => row.max);
     const counts = readKibbleCounts();
     const kibbleTiers = KIBBLE_DEFS.map((def, idx) => ({
@@ -1383,10 +1395,17 @@ function initNeedPage() {
       feedOrderList.innerHTML = "";
       feedOrderNote.textContent = "";
       kibbleResultNote.textContent = "";
-      alert(
-        `边练边喂：未能在 ${Math.round(TRAIN_SOLVE_TIME_BUDGET_MS / 1000)} 秒内找到可行方案。\n\n` +
-          "可以尝试减少属性缺口、降低 Max，或提高 Kibble 数量。"
-      );
+      if (plan && plan.reason === "budget") {
+        alert(
+          "边练边喂：计算规模过大，超出时间/状态预算，未能得到完整方案。\n\n" +
+            "请降低 Max 或减少属性缺口后重试。"
+        );
+      } else {
+        alert(
+          `边练边喂：未能在 ${Math.round(TRAIN_SOLVE_TIME_BUDGET_MS / 1000)} 秒内找到可行方案。\n\n` +
+            "可以尝试减少属性缺口、降低 Max，或提高 Kibble 数量。"
+        );
+      }
       return;
     }
 
