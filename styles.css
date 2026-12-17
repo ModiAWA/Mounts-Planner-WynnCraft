@@ -709,6 +709,10 @@ button.secondary {
   gap: 6px;
 }
 
+.feed-order-list[hidden] {
+  display: none;
+}
+
 .feed-order-list li {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) auto;
