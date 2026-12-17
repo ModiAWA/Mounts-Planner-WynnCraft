@@ -117,6 +117,10 @@ h1, h2, h3 {
   gap: 8px;
 }
 
+.mode-row[hidden] {
+  display: none;
+}
+
 .mode-row select {
   min-width: 0;
   max-width: 100%;
