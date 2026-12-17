@@ -843,7 +843,7 @@ function initNeedPage() {
   function syncModeHint(preferUsable) {
     if (modeSelect.value === "train") {
       modeHint.textContent =
-        "边练边喂：训练免费，Limit 提高后可训练解锁更高级材料；按最短喂养时间搜索（限时，可能未证明最优）。";
+        "边练边喂：忽略训练用时，Limit 提高后可训练解锁更高级材料；按最短喂养时间搜索。";
       manualLevelSelect.disabled = true;
       updateKibbleHint();
       return;
@@ -1345,7 +1345,7 @@ function initNeedPage() {
     };
   }
 
-  /** 边练边喂独立模式：训练免费，按当前最高 Limit 动态解锁材料等级，求最短喂养时间 */
+  /** 边练边喂独立模式：忽略训练用时，按当前最高 Limit 动态解锁材料等级，求最短喂养时间 */
   function solveTrainingMode(rows, levels, limits) {
     if (typeof TrainPlanner === "undefined" || typeof FeedingTime === "undefined") {
       alert("边练边喂模块未加载，请刷新页面重试。");
@@ -1412,9 +1412,7 @@ function initNeedPage() {
     resultCard.hidden = false;
     bestCountLabel.textContent = "喂养次数";
     materialLevelLabel.textContent = "模式";
-    bestCountEl.textContent = plan.proven
-      ? `${plan.feedCount}`
-      : `${plan.feedCount}（未证明最优）`;
+    bestCountEl.textContent = `${plan.feedCount}`;
     selectedLevelEl.textContent = "边练边喂";
     timeEstimateEl.textContent = FeedingTime.formatSeconds(plan.seconds);
 
@@ -1437,16 +1435,14 @@ function initNeedPage() {
       feedOrderList.hidden = true;
       feedOrderNote.textContent = "当前已达到 Max，无需喂养";
     } else {
-      const notes = ["边练边喂：训练免费，不计入喂养时间"];
-      if (!plan.proven) notes.push("限时搜索，未证明最优");
-      feedOrderNote.textContent = notes.join("；");
+      feedOrderNote.textContent = "边练边喂：忽略训练用时";
       plan.steps.forEach((step, idx) => {
         const li = document.createElement("li");
         if (step.kind === "train") {
           li.innerHTML =
             `<span class="feed-step-no">${idx + 1}</span>` +
             `<span class="feed-step-name">训练 ${escapeHtml(step.attrName)} 至 Lv.${step.level}</span>` +
-            `<span class="feed-step-meta">训练免费</span>`;
+            `<span class="feed-step-meta">忽略训练用时</span>`;
         } else {
           li.innerHTML =
             `<span class="feed-step-no">${idx + 1}</span>` +
