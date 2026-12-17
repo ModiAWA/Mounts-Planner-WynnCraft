@@ -117,6 +117,11 @@ h1, h2, h3 {
   gap: 8px;
 }
 
+.mode-row select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .import-row {
   margin-top: 10px;
   display: flex;

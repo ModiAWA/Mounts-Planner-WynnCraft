@@ -236,6 +236,11 @@ const SOLVE_TIME_BUDGET_MS = 12000;
  */
 const KIBBLE_SOLVE_RESERVE_MS = 2000;
 
+/** 「边练边喂」独立模式的搜索预算（加权 A*，超时会贪心补完并标未证明最优） */
+const TRAIN_SOLVE_TIME_BUDGET_MS = 8000;
+/** 边练边喂模式的单属性 Max 上限，避免极大输入让回退搜索长时间阻塞页面 */
+const MAX_TRAIN_STAT_VALUE = 65535;
+
 function parseNonNegativeInt(value, fallback = 0) {
   const n = Number.parseInt(value, 10);
   if (!Number.isFinite(n) || n < 0) {
@@ -447,9 +452,11 @@ function initNeedPage() {
   const form = document.getElementById("needForm");
   const resultCard = document.getElementById("resultCard");
   const bestCountEl = document.getElementById("bestCount");
+  const bestCountLabel = document.getElementById("bestCountLabel");
   const usageBody = document.getElementById("usageBody");
   const overflowGrid = document.getElementById("overflowGrid");
   const selectedLevelEl = document.getElementById("selectedMaterialLevel");
+  const materialLevelLabel = document.getElementById("materialLevelLabel");
   const timeEstimateEl = document.getElementById("timeEstimate");
   const modeHint = document.getElementById("modeHint");
   const feedOrderList = document.getElementById("feedOrderList");
@@ -622,6 +629,13 @@ function initNeedPage() {
   function updateKibbleHint() {
     if (!kibbleHint) return;
     const counts = readKibbleCounts();
+    if (modeSelect.value === "train") {
+      const hasKibble = counts.some((count) => count > 0);
+      kibbleHint.textContent = hasKibble
+        ? "边练边喂：Kibble 随当前最高 Limit 动态使用最高可用档（4/3 耗时）；每档最多 100 个，填 0 可关闭。"
+        : "边练边喂：Kibble 数量均为 0，仅使用普通材料。";
+      return;
+    }
     const levels = collectRows().map((row) => row.level);
     const { maxLevel, candidates, selected } = selectKibbleTier(levels, counts);
     const blocked = KIBBLE_DEFS
@@ -827,6 +841,13 @@ function initNeedPage() {
   });
 
   function syncModeHint(preferUsable) {
+    if (modeSelect.value === "train") {
+      modeHint.textContent =
+        "边练边喂：训练免费，Limit 提高后可训练解锁更高级材料；按最短喂养时间搜索（限时，可能未证明最优）。";
+      manualLevelSelect.disabled = true;
+      updateKibbleHint();
+      return;
+    }
     const rows = collectRows();
     const usableLevels = getUsableLevels(rows.map((r) => r.level));
     if (!usableLevels.length) {
@@ -848,11 +869,16 @@ function initNeedPage() {
     const mode = modeSelect.value;
     manualRow.hidden = mode !== "manual";
     pickRow.hidden = mode !== "pick";
+    solveBtn.textContent = mode === "train" ? "计算最短方案" : "计算最少素材";
   }
 
   modeSelect.addEventListener("change", () => {
     syncModeVisibility();
     syncModeHint(true);
+    // 切换模式后旧结果是另一个模式的方案，立即隐藏，避免误用
+    hideResultCard();
+    bestCountLabel.textContent = "最少素材数量";
+    materialLevelLabel.textContent = "材料等级";
   });
   rowInputs.forEach((item) => {
     item.level.addEventListener("input", () => syncModeHint(false));
@@ -1319,9 +1345,141 @@ function initNeedPage() {
     };
   }
 
+  /** 边练边喂独立模式：训练免费，按当前最高 Limit 动态解锁材料等级，求最短喂养时间 */
+  function solveTrainingMode(rows, levels, limits) {
+    if (typeof TrainPlanner === "undefined" || typeof FeedingTime === "undefined") {
+      alert("边练边喂模块未加载，请刷新页面重试。");
+      return;
+    }
+
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].max > MAX_TRAIN_STAT_VALUE) {
+        alert(
+          `边练边喂：${ATTR_NAMES[i]} 的 Max 为 ${rows[i].max}，超过支持范围 ` +
+            `（最大 ${MAX_TRAIN_STAT_VALUE}）。`
+        );
+        return;
+      }
+    }
+
+    const maxes = rows.map((row) => row.max);
+    const counts = readKibbleCounts();
+    const kibbleTiers = KIBBLE_DEFS.map((def, idx) => ({
+      name: def.name,
+      gain: Array(8).fill(def.gain),
+      requiredLevel: def.requiredLevel,
+      timeNum: def.timeNum,
+      timeDen: def.timeDen,
+      count: counts[idx]
+    }));
+
+    const plan = TrainPlanner.solve({
+      limits,
+      maxes,
+      initialLevels: levels,
+      levels: MATERIAL_LEVELS,
+      levelData: MATERIAL_LEVEL_DATA,
+      getMaterialName: (level, type) => getMaterialNamesForLevel(level)[type],
+      attrNames: ATTR_NAMES,
+      kibbleTiers,
+      baseMinutesForAverageLimit: FeedingTime.baseMinutesForAverageLimit,
+      deadline: Date.now() + TRAIN_SOLVE_TIME_BUDGET_MS
+    });
+
+    if (!plan || !plan.feasible) {
+      bestCountEl.textContent = "-";
+      selectedLevelEl.textContent = "-";
+      timeEstimateEl.textContent = "-";
+      usageBody.innerHTML = "";
+      overflowGrid.innerHTML = "";
+      feedOrderList.innerHTML = "";
+      feedOrderNote.textContent = "";
+      kibbleResultNote.textContent = "";
+      if (plan && plan.reason === "budget") {
+        alert(
+          "边练边喂：计算规模过大，超出时间/状态预算，未能得到完整方案。\n\n" +
+            "请降低 Max 或减少属性缺口后重试。"
+        );
+      } else {
+        alert(
+          `边练边喂：未能在 ${Math.round(TRAIN_SOLVE_TIME_BUDGET_MS / 1000)} 秒内找到可行方案。\n\n` +
+            "可以尝试减少属性缺口、降低 Max，或提高 Kibble 数量。"
+        );
+      }
+      return;
+    }
+
+    resultCard.hidden = false;
+    bestCountLabel.textContent = "喂养次数";
+    materialLevelLabel.textContent = "模式";
+    bestCountEl.textContent = plan.proven
+      ? `${plan.feedCount}`
+      : `${plan.feedCount}（未证明最优）`;
+    selectedLevelEl.textContent = "边练边喂";
+    timeEstimateEl.textContent = FeedingTime.formatSeconds(plan.seconds);
+
+    usageBody.innerHTML = "";
+    plan.usage.forEach((item) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${escapeHtml(item.name)}</td><td>${item.count}</td>`;
+      usageBody.appendChild(tr);
+    });
+    if (!usageBody.children.length) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td>无</td><td>0</td>";
+      usageBody.appendChild(tr);
+    }
+
+    feedOrderList.innerHTML = "";
+    feedOrderList.hidden = false;
+    feedOrderNote.textContent = "";
+    if (!plan.steps.length) {
+      feedOrderList.hidden = true;
+      feedOrderNote.textContent = "当前已达到 Max，无需喂养";
+    } else {
+      const notes = ["边练边喂：训练免费，不计入喂养时间"];
+      if (!plan.proven) notes.push("限时搜索，未证明最优");
+      feedOrderNote.textContent = notes.join("；");
+      plan.steps.forEach((step, idx) => {
+        const li = document.createElement("li");
+        if (step.kind === "train") {
+          li.innerHTML =
+            `<span class="feed-step-no">${idx + 1}</span>` +
+            `<span class="feed-step-name">训练 ${escapeHtml(step.attrName)} 至 Lv.${step.level}</span>` +
+            `<span class="feed-step-meta">训练免费</span>`;
+        } else {
+          li.innerHTML =
+            `<span class="feed-step-no">${idx + 1}</span>` +
+            `<span class="feed-step-name">${escapeHtml(step.name)}</span>` +
+            `<span class="feed-step-meta">平均 Limit ${step.avgLimit} · ${FeedingTime.formatSeconds(step.seconds)}</span>`;
+        }
+        feedOrderList.appendChild(li);
+      });
+    }
+
+    const overflows = rows.map((row, idx) => row.limit + plan.rawAdd[idx] - row.max);
+    overflowGrid.innerHTML = overflows.map((v, idx) => {
+      let cls = "color-ok";
+      if (v > 0 && v <= 5) cls = "color-warn";
+      else if (v > 5) cls = "color-danger";
+      return `<div class="overflow-badge ${cls}"><span class="badge-attr">${ATTR_NAMES[idx]}</span><span class="badge-val">${v > 0 ? "+" : ""}${v}</span></div>`;
+    }).join("");
+
+    const usedKibble = plan.steps.some((step) => step.kind === "feed" && step.kibble);
+    if (counts.some((count) => count > 0)) {
+      kibbleResultNote.textContent = usedKibble
+        ? "边练边喂：已使用 Kibble（4/3 耗时；随最高 Limit 动态选最高可用档）。"
+        : "边练边喂：本次方案未使用 Kibble。";
+    } else {
+      kibbleResultNote.textContent = "边练边喂：Kibble 数量为 0，仅用普通材料。";
+    }
+  }
+
   function solveCurrentInput() {
     // 每次求解先隐藏上一次结果；校验失败/无解时不会留下过期方案
     resultCard.hidden = true;
+    bestCountLabel.textContent = "最少素材数量";
+    materialLevelLabel.textContent = "材料等级";
     const rows = collectRows();
     const check = validateRows(rows);
     if (!check.ok) {
@@ -1331,6 +1489,10 @@ function initNeedPage() {
 
     const levels = rows.map((r) => r.level);
     const limits = rows.map((r) => r.limit);
+    if (modeSelect.value === "train") {
+      solveTrainingMode(rows, levels, limits);
+      return;
+    }
     const minNeed = rows.map((r) => r.max - r.limit);
     const maxNeed = Array(8).fill(Number.POSITIVE_INFINITY);
 
